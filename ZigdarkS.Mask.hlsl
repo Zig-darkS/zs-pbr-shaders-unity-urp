@@ -6,7 +6,7 @@
 //
 //  PBR Standard (_ZS_PBR_MASK, default): separate maps.
 //      Metallic  = _MetallicGlossMap.r, or the _Metallic slider.
-//      Roughness = _ZSRoughnessMap.a (_ZS_ROUGHNESSMAP), or the _ZSRoughnessValue slider.
+//      Roughness = _ZSRoughnessMap.r (_ZS_ROUGHNESSMAP), or the _ZSRoughnessValue slider.
 //      AO from _OcclusionMap, Height from _ParallaxMap.
 //  Packed Mask (_ZS_PACKED_MASK): one map _ZSMaskMap:
 //      R = Metallic, G = AO, B = POM Height, A = Roughness (x _ZSRoughnessScale).
@@ -91,7 +91,7 @@ half4 SampleMetallicSpecGloss(float2 uv, half albedoAlpha)
 
     #if defined(_ZS_PBR_MASK)
         #if defined(_ZS_ROUGHNESSMAP)
-            half roughness = ZS_SampleRoughness(uv).a;
+            half roughness = ZS_SampleRoughness(uv).r;
         #else
             half roughness = _ZSRoughnessValue;
         #endif

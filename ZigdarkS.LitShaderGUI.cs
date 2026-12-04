@@ -61,7 +61,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         "Metallic Map", "R channel (import with sRGB off). Without a map the slider is used.");
 
     static readonly GUIContent RoughnessLabel = new GUIContent(
-        "Roughness Map", "A channel (import with sRGB off). Without a map the slider is used.");
+        "Roughness Map", "R channel (import with sRGB off). Without a map the slider is used.");
 
     static readonly GUIContent MaskMapLabel = new GUIContent(
         "Mask Map", "R = Metallic, G = Ambient Occlusion, B = POM Height, A = Roughness (import with sRGB off).");
