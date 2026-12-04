@@ -30,7 +30,9 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         Lighting = 1 << 5,
         Pom = 1 << 6,
         SelfShadow = 1 << 7,
-        PomAO = 1 << 8
+        PomAO = 1 << 8,
+        ClearCoat = 1 << 9,
+        Sheen = 1 << 10
     }
 
     const float MaskModeVersion = 1f;
@@ -73,6 +75,12 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
 
     static readonly GUIContent HeightLabel = new GUIContent(
         "Height Map", "Height for POM. Depth settings are in Parallax Occlusion Mapping.");
+
+    static readonly GUIContent ClearCoatMapLabel = new GUIContent(
+        "Clear Coat Map", "R = Mask, G = Roughness (import with sRGB off). Multiplies the sliders.");
+
+    static readonly GUIContent SheenMapLabel = new GUIContent(
+        "Sheen Map", "RGB = Color, A = Roughness. Multiplies the values below.");
 
     static readonly GUIContent DepthLabel = new GUIContent(
         "POM Write Depth",
@@ -153,6 +161,8 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
     {
         list.RegisterHeaderScope(new GUIContent("Detail Inputs"), Category.Detail, _ => DrawDetail());
         list.RegisterHeaderScope(new GUIContent("Lighting"), Category.Lighting, DrawLighting);
+        list.RegisterHeaderScope(new GUIContent("Clear Coat"), Category.ClearCoat, _ => DrawClearCoat());
+        list.RegisterHeaderScope(new GUIContent("Sheen"), Category.Sheen, _ => DrawSheen());
         list.RegisterHeaderScope(new GUIContent("Parallax Occlusion Mapping"), Category.Pom, DrawPom);
         list.RegisterHeaderScope(new GUIContent("Self Shadow"), Category.SelfShadow, _ => DrawSelfShadow());
         list.RegisterHeaderScope(new GUIContent("POM Ambient Occlusion"), Category.PomAO, _ => DrawPomAO());
@@ -364,6 +374,40 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         // ——— Depth Write —————————————————————————————————————————————————————
         EditorGUILayout.Space();
         Draw("_ZSPomDepthWrite", DepthLabel);
+    }
+
+    void DrawClearCoat()
+    {
+        var toggle = Prop("_ZSClearCoat");
+        if (toggle == null) return;
+
+        materialEditor.ShaderProperty(toggle, "Clear Coat");
+        using (new EditorGUI.DisabledScope(toggle.floatValue <= 0.5f))
+        {
+            EditorGUI.indentLevel++;
+            DrawTexture("_ZSClearCoatMap", ClearCoatMapLabel);
+            Draw("_ZSClearCoatMask", "Mask");
+            Draw("_ZSClearCoatRoughness", "Roughness");
+            EditorGUI.indentLevel--;
+        }
+        EditorGUILayout.HelpBox("Forward / Forward+ only.", MessageType.None);
+    }
+
+    void DrawSheen()
+    {
+        var toggle = Prop("_ZSSheen");
+        if (toggle == null) return;
+
+        materialEditor.ShaderProperty(toggle, "Sheen");
+        using (new EditorGUI.DisabledScope(toggle.floatValue <= 0.5f))
+        {
+            EditorGUI.indentLevel++;
+            DrawTexture("_ZSSheenMap", SheenMapLabel);
+            Draw("_ZSSheenColor", "Color");
+            Draw("_ZSSheenRoughness", "Roughness");
+            EditorGUI.indentLevel--;
+        }
+        EditorGUILayout.HelpBox("Forward / Forward+ only.", MessageType.None);
     }
 
     // Forward / Forward+ only
@@ -600,6 +644,8 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         SyncToggleKeyword(m, "_ZSPomDepthWrite", "_ZS_POM_DEPTH_WRITE");
         SyncToggleKeyword(m, "_ZSPomSelfShadow", "_ZS_POM_SELF_SHADOW");
         SyncToggleKeyword(m, "_ZSNormalSelfShadow", "_ZS_NORMAL_SELF_SHADOW");
+        SyncToggleKeyword(m, "_ZSClearCoat", "_ZS_CLEARCOAT");
+        SyncToggleKeyword(m, "_ZSSheen", "_ZS_SHEEN");
 
         SetKw(m, "_NORMALMAP", HasTex(m, "_BumpMap") || HasTex(m, "_DetailNormalMap"));
 

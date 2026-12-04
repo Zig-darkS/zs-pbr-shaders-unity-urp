@@ -48,7 +48,11 @@
     float _ZSPomAOSteps;                                \
     float _ZSToksvigStrength;                           \
     float _ZSRoughnessValue;                            \
-    float _ZSRoughnessScale;
+    float _ZSRoughnessScale;                            \
+    float4 _ZSSheenColor;                               \
+    float _ZSSheenRoughness;                            \
+    float _ZSClearCoatMask;                             \
+    float _ZSClearCoatRoughness;
 
 // Mask modes: rename URP functions so ZigdarkS.Mask.hlsl (after LitInput)
 // declares wrappers under original names. Enabled in pass: #define ZS_OVERRIDE_SURFACE

@@ -103,6 +103,16 @@ Shader "ZigdarkS/Lit"
         _ZSPomAORange("  Range (x Height Scale)", Range(0, 8)) = 2.0
         _ZSPomAOSteps("  Steps per Direction", Range(1, 8)) = 3
 
+        // ---- ZigdarkS layers (only Forward / Forward+) ----
+        [Toggle(_ZS_CLEARCOAT)] _ZSClearCoat("Clear Coat", Float) = 0
+        _ZSClearCoatMask("  Mask", Range(0, 1)) = 1.0
+        _ZSClearCoatRoughness("  Roughness", Range(0, 1)) = 0.1
+        [NoScaleOffset] _ZSClearCoatMap("Clear Coat Map (R:Mask G:Roughness)", 2D) = "white" {}
+        [Toggle(_ZS_SHEEN)] _ZSSheen("Sheen", Float) = 0
+        _ZSSheenColor("  Color", Color) = (0.5, 0.5, 0.5, 1)
+        _ZSSheenRoughness("  Roughness", Range(0, 1)) = 0.5
+        [NoScaleOffset] _ZSSheenMap("Sheen Map (RGB:Color A:Roughness)", 2D) = "white" {}
+
         _OcclusionStrength("Strength", Range(0.0, 1.0)) = 1.0
         _OcclusionMap("Occlusion", 2D) = "white" {}
 
@@ -219,6 +229,9 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ZS_REFLECTION_MIRROR
             #pragma shader_feature_local_fragment _ZS_SPECULAR_AA_OFF
             #pragma shader_feature_local_fragment _ZS_NORMAL_TOKSVIG
+            // ZigdarkS layers
+            #pragma shader_feature_local_fragment _ZS_CLEARCOAT
+            #pragma shader_feature_local_fragment _ZS_SHEEN
             #pragma multi_compile_fragment _ _CONTACT_SHADOWS_ON
 
             // Universal Pipeline keywords
@@ -334,6 +347,8 @@ Shader "ZigdarkS/Lit"
                     input.uv, g_ZSTriPos, ddx(uvOrig), ddy(uvOrig),
                     ddx(input.positionWS), ddy(input.positionWS));
             #endif
+
+                ZS_PrepareLayers(input.uv);   // clear coat / sheen maps, UV after POM
 
             #if defined(ZS_NORMAL_SHADOW_ON)
                 // State for normal map shadow (ddx/ddy — only here, at top level).

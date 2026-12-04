@@ -123,6 +123,18 @@ float ZS_AdditionalSelfShadow(Light light)
     return sh;
 }
 
+#include "ZigdarkS.Layers.hlsl"   // Clear Coat, Sheen
+
+// AO -> occlusion of a specular-like lobe (follows the Specular Occlusion option)
+float ZS_LobeOcclusion(float NoV, float ao, float alpha)
+{
+#if defined(_ZS_SPEC_OCCLUSION_URP)
+    return ao;
+#else
+    return ZS_SpecularOcclusion(NoV, ao, alpha);
+#endif
+}
+
 // ——— Direct lighting —————————————————————————————————————————————————————————
 
 struct ZSShading
@@ -137,17 +149,35 @@ struct ZSShading
     float3 V;
     float  NoV;         // abs(dot) + eps
     bool   useSpec;
+#if defined(ZS_CLEARCOAT_ON)
+    float3 coatN;       // vertex normal
+    float  coatA2;
+    float  coatMask;
+#endif
+#if defined(ZS_SHEEN_ON)
+    float3 sheenColor;
+    float  sheenRoughness;
+    float  sheenScale;  // energy left for the base layer
+#endif
 };
 
 float3 ZS_LightPBR(ZSShading s, Light light, float selfShadow)
 {
     float3 L   = float3(light.direction);
     float  NoL = saturate(dot(s.N, L));
+#if defined(ZS_CLEARCOAT_ON)
+    // The coat has its own normal: it can be lit where the normal-mapped base is not
+    float  coatNoL = saturate(dot(s.coatN, L));
+    if (NoL <= 0.0 && coatNoL <= 0.0)
+        return 0.0;
+#else
     if (NoL <= 0.0)
         return 0.0;
+#endif
 
     float  atten    = light.distanceAttenuation * light.shadowAttenuation * selfShadow;
-    float3 radiance = float3(light.color) * (atten * NoL);
+    float3 incoming = float3(light.color) * atten;
+    float3 radiance = incoming * NoL;
 
     float3 H   = SafeNormalize(L + s.V);
     float  LoH = saturate(dot(L, H));
@@ -182,8 +212,25 @@ float3 ZS_LightPBR(ZSShading s, Light light, float selfShadow)
 
         brdf += min(D * Vis, ZS_MAX_SPEC_TERM) * F * s.energyComp;
 #endif
+
+#if defined(ZS_SHEEN_ON)
+        float sheenDV = ZS_SheenDV(NoH, s.NoV, NoL, s.sheenRoughness);
+        brdf = brdf * s.sheenScale + min(sheenDV, ZS_MAX_SPEC_TERM) * s.sheenColor;
+#endif
     }
-    return brdf * radiance;
+    float3 color = brdf * radiance;
+
+#if defined(ZS_CLEARCOAT_ON)
+    [branch]
+    if (s.useSpec)
+    {
+        float coatNoH = saturate(dot(s.coatN, H));
+        float Fc      = ZS_CoatFresnel(LoH) * s.coatMask;
+        color = color * (1.0 - Fc)
+              + incoming * (min(ZS_CoatDV(coatNoH, LoH, s.coatA2), ZS_MAX_SPEC_TERM) * Fc * coatNoL);
+    }
+#endif
+    return color;
 }
 
 // ——— Main function ———————————————————————————————————————————————————————————
@@ -219,6 +266,24 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
 
     float perceptualRoughness = max(float(brdfData.perceptualRoughness), ZS_MIN_PERCEPTUAL_ROUGHNESS);
     float diffuseRoughness    = perceptualRoughness;   // Burley uses roughness BEFORE specular AA
+
+#if defined(ZS_CLEARCOAT_ON)
+    float3 coatN         = Ng;
+    float  coatNoV       = saturate(dot(coatN, V));
+    float  coatRoughness = max(g_ZSCoatRoughness, ZS_MIN_PERCEPTUAL_ROUGHNESS);
+    // f90 stays as computed from the air-interface F0; a rough coat also blurs the base
+    f0                  = lerp(f0, ZS_CoatBaseF0(f0), g_ZSCoatMask);
+    perceptualRoughness = lerp(perceptualRoughness, max(perceptualRoughness, coatRoughness), g_ZSCoatMask);
+
+    float coatAlpha = coatRoughness * coatRoughness;
+    #if defined(_ZS_SPECULAR_AA_OFF)
+    float coatA2    = max(coatAlpha * coatAlpha, 1e-6);
+    #else
+    float coatA2    = max(ZS_FilterRoughness2(coatN, coatAlpha * coatAlpha), 1e-6);
+    #endif
+    coatAlpha       = sqrt(coatA2);
+    coatRoughness   = sqrt(coatAlpha);
+#endif
     float alpha0 = perceptualRoughness * perceptualRoughness;
 #if defined(_ZS_SPECULAR_AA_OFF)
     float a2     = max(alpha0 * alpha0, 1e-6);
@@ -259,6 +324,17 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     s.V          = V;
     s.NoV        = NoV;
     s.useSpec    = useSpecularHighlights;
+#if defined(ZS_CLEARCOAT_ON)
+    s.coatN      = coatN;
+    s.coatA2     = coatA2;
+    s.coatMask   = g_ZSCoatMask;
+#endif
+#if defined(ZS_SHEEN_ON)
+    float sheenAlbedo = ZS_SheenAlbedo(NoVs, g_ZSSheenRoughness);
+    s.sheenColor      = g_ZSSheenColor;
+    s.sheenRoughness  = g_ZSSheenRoughness;
+    s.sheenScale      = 1.0 - Max3(g_ZSSheenColor.r, g_ZSSheenColor.g, g_ZSSheenColor.b) * sheenAlbedo;
+#endif
 
     // ——— AO, shadows, main light —————————————————————————————————————————————
     half4 shadowMask = CalculateShadowMask(inputData);
@@ -307,11 +383,32 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
 
         float3 giDiffuse = float3(inputData.bakedGI) * diffuseColor * diffuseAO;
         float3 giSpec    = indirectSpec * envSpecColor * specOcc;
+        float3 gi        = giDiffuse + giSpec;
+
+#if defined(ZS_SHEEN_ON)
+        // Approximation: the GGX-prefiltered probe stands in for a Charlie-prefiltered one
+        float3 sheenEnv = float3(GlossyEnvironmentReflection(
+            half3(R), inputData.positionWS, half(s.sheenRoughness), half(1.0),
+            inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
+        float  sheenOcc = ZS_LobeOcclusion(NoVs, ao, s.sheenRoughness * s.sheenRoughness) * horizon;
+        gi = gi * s.sheenScale + sheenEnv * s.sheenColor * (sheenAlbedo * sheenOcc);
+#endif
+
+#if defined(ZS_CLEARCOAT_ON)
+        float3 coatEnv = float3(GlossyEnvironmentReflection(
+            half3(reflect(-V, coatN)), inputData.positionWS, half(coatRoughness), half(1.0),
+            inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
+        float2 coatDfg = ZS_EnvBRDFApprox(coatRoughness, coatNoV);
+        float  coatOcc = ZS_LobeOcclusion(coatNoV, ao, coatAlpha);
+        float  coatFv  = ZS_CoatFresnel(coatNoV) * s.coatMask;
+        gi = gi * (1.0 - coatFv)
+           + coatEnv * ((ZS_CLEARCOAT_F0 * coatDfg.x + coatDfg.y) * s.coatMask * coatOcc);
+#endif
 
         if (IsOnlyAOLightingFeatureEnabled())
             lightingData.giColor = URP_LIGHT_ACCUM3(ao, ao, ao);
         else
-            lightingData.giColor = URP_LIGHT_ACCUM3(giDiffuse + giSpec);
+            lightingData.giColor = URP_LIGHT_ACCUM3(gi);
     }
 
     // ——— Direct lighting —————————————————————————————————————————————————————
@@ -348,7 +445,14 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     #endif
 
     #if defined(_ADDITIONAL_LIGHTS_VERTEX)
-    lightingData.vertexLightingColor += inputData.vertexLighting * brdfData.diffuse;
+    float3 vertexDiffuse = float3(brdfData.diffuse);
+        #if defined(ZS_SHEEN_ON)
+    vertexDiffuse *= s.sheenScale;
+        #endif
+        #if defined(ZS_CLEARCOAT_ON)
+    vertexDiffuse *= 1.0 - ZS_CoatFresnel(coatNoV) * s.coatMask;
+        #endif
+    lightingData.vertexLightingColor += inputData.vertexLighting * vertexDiffuse;
     #endif
 
 #if !defined(_EXPOSURE) && REAL_IS_HALF && !defined(UNITY_PLATFORM_META_QUEST)
