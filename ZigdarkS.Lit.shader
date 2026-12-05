@@ -108,6 +108,10 @@ Shader "ZigdarkS/Lit"
         _ZSClearCoatMask("  Mask", Range(0, 1)) = 1.0
         _ZSClearCoatRoughness("  Roughness", Range(0, 1)) = 0.1
         [NoScaleOffset] _ZSClearCoatMap("Clear Coat Map (R:Mask G:Roughness)", 2D) = "white" {}
+        _ZSClearCoatIOR("  IOR", Range(1.1, 2.5)) = 1.5
+        _ZSClearCoatNormalInfluence("  Normal Map Influence", Range(0, 1)) = 1.0
+        [Normal][NoScaleOffset] _ZSClearCoatNormalMap("Clear Coat Normal Map", 2D) = "bump" {}
+        _ZSClearCoatNormalScale("  Normal Scale", Range(0, 2)) = 1.0
         [Toggle(_ZS_SHEEN)] _ZSSheen("Sheen", Float) = 0
         _ZSSheenColor("  Color", Color) = (0.5, 0.5, 0.5, 1)
         _ZSSheenRoughness("  Roughness", Range(0, 1)) = 0.5
@@ -231,6 +235,7 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ZS_NORMAL_TOKSVIG
             // ZigdarkS layers
             #pragma shader_feature_local_fragment _ZS_CLEARCOAT
+            #pragma shader_feature_local _ZS_COAT_NORMALMAP   // also vertex: needs tangents
             #pragma shader_feature_local_fragment _ZS_SHEEN
             #pragma multi_compile_fragment _ _CONTACT_SHADOWS_ON
 
@@ -301,6 +306,11 @@ Shader "ZigdarkS/Lit"
             #include "ZigdarkS.Lighting.hlsl"
             #define UniversalFragmentPBR ZS_UniversalFragmentPBR
 
+            // URP interpolates tangents only for its own normal maps
+            #if defined(_ZS_COAT_NORMALMAP)
+                #define REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR 1
+            #endif
+
             #define LitPassFragment LitPassFragment_URP
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
             #undef LitPassFragment
@@ -348,7 +358,12 @@ Shader "ZigdarkS/Lit"
                     ddx(input.positionWS), ddy(input.positionWS));
             #endif
 
-                ZS_PrepareLayers(input.uv);   // clear coat / sheen maps, UV after POM
+                // Clear coat / sheen maps, UV after POM
+            #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
+                ZS_PrepareLayers(input.uv, input.normalWS, input.tangentWS);
+            #else
+                ZS_PrepareLayers(input.uv, input.normalWS, float4(0.0, 0.0, 0.0, 1.0));
+            #endif
 
             #if defined(ZS_NORMAL_SHADOW_ON)
                 // State for normal map shadow (ddx/ddy — only here, at top level).

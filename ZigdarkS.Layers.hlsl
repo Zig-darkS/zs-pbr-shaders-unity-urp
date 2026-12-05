@@ -4,10 +4,12 @@
 // =============================================================================
 //  ZigdarkS: material layers on top of the base BRDF. ForwardLit only.
 //
-//  Clear Coat (_ZS_CLEARCOAT): thin dielectric film, IOR 1.5 (F0 = 0.04).
-//      GGX + Kelemen visibility, shaded with the vertex normal, so the coat stays
-//      smooth over the normal map. The base loses the energy the coat reflects.
+//  Clear Coat (_ZS_CLEARCOAT): dielectric film with adjustable IOR (_ZSClearCoatIOR).
+//      GGX + Kelemen visibility. The base loses the energy the coat reflects.
 //      _ZSClearCoatMap: R = mask, G = roughness (multipliers of the sliders).
+//      Coat normal: _ZSClearCoatNormalInfluence blends from the vertex normal (0, smooth
+//      film) to the base normal incl. normal/detail maps (1). On top of that comes the
+//      optional own map _ZSClearCoatNormalMap (_ZS_COAT_NORMALMAP).
 //
 //  Sheen (_ZS_SHEEN): cloth-like retro-reflective lobe under the coat.
 //      Charlie distribution (Estevez & Kulla 2017) + Neubelt visibility.
@@ -25,7 +27,10 @@
     #define ZS_SHEEN_ON 1
 #endif
 
-#define ZS_CLEARCOAT_F0      0.04
+#if defined(ZS_CLEARCOAT_ON) && defined(_ZS_COAT_NORMALMAP)
+    #define ZS_COAT_NORMALMAP_ON 1
+#endif
+
 #define ZS_MIN_SHEEN_ROUGHNESS 0.07   // lower bound of the albedo fit below
 
 // ——— Per fragment parameters —————————————————————————————————————————————————
@@ -37,6 +42,11 @@ static float g_ZSCoatMask      = 0.0;
 static float g_ZSCoatRoughness = 0.0;
 #endif
 
+#if defined(ZS_COAT_NORMALMAP_ON)
+TEXTURE2D(_ZSClearCoatNormalMap);
+static float3 g_ZSCoatMapNormalWS = float3(0.0, 0.0, 0.0);   // vertex normal bent by the coat map
+#endif
+
 #if defined(ZS_SHEEN_ON)
 TEXTURE2D(_ZSSheenMap);
 static float3 g_ZSSheenColor     = float3(0.0, 0.0, 0.0);
@@ -44,7 +54,8 @@ static float  g_ZSSheenRoughness = 0.5;
 #endif
 
 // uv: after POM, same as the rest of the surface maps
-void ZS_PrepareLayers(float2 uv)
+// normalWS / tangentWS: interpolated vertex frame (for the coat normal map)
+void ZS_PrepareLayers(float2 uv, float3 normalWS, float4 tangentWS)
 {
 #if defined(ZS_CLEARCOAT_ON)
     float4 coat = float4(SAMPLE_TEXTURE2D(_ZSClearCoatMap, sampler_BaseMap, uv));
@@ -54,6 +65,18 @@ void ZS_PrepareLayers(float2 uv)
     #endif
     g_ZSCoatMask      = saturate(_ZSClearCoatMask * coat.r);
     g_ZSCoatRoughness = saturate(_ZSClearCoatRoughness * coat.g);
+#endif
+
+#if defined(ZS_COAT_NORMALMAP_ON)
+    float3 coatTS = UnpackNormalScale(
+        SAMPLE_TEXTURE2D(_ZSClearCoatNormalMap, sampler_BaseMap, uv), _ZSClearCoatNormalScale);
+    float3 bitangent = tangentWS.w * cross(normalWS, tangentWS.xyz);
+    g_ZSCoatMapNormalWS = SafeNormalize(mul(coatTS, float3x3(tangentWS.xyz, bitangent, normalWS)));
+    #if defined(ZS_PLANAR_ON)
+    if (g_ZSTriReady)
+        g_ZSCoatMapNormalWS = ZS_TriNormalWS(_ZSClearCoatNormalMap, sampler_BaseMap,
+            g_ZSTriPos, _BaseMap_ST, _ZSClearCoatNormalScale);
+    #endif
 #endif
 
 #if defined(ZS_SHEEN_ON)
@@ -70,18 +93,38 @@ void ZS_PrepareLayers(float2 uv)
 // ——— Clear Coat ——————————————————————————————————————————————————————————————
 
 #if defined(ZS_CLEARCOAT_ON)
-float ZS_CoatFresnel(float cosTheta)
+// Reflectance of the air -> coat interface at normal incidence (IOR 1.5 -> 0.04)
+float ZS_CoatF0()
 {
-    return ZS_CLEARCOAT_F0 + (1.0 - ZS_CLEARCOAT_F0) * ZS_Pow5(1.0 - cosTheta);
+    float r = (_ZSClearCoatIOR - 1.0) / (_ZSClearCoatIOR + 1.0);
+    return r * r;
 }
 
-// Base F0 is defined against air; under the coat the interface is IOR 1.5 -> base
-// (Burley 2015, polynomial-free form)
+float ZS_CoatFresnel(float cosTheta)
+{
+    float f0 = ZS_CoatF0();
+    return f0 + (1.0 - f0) * ZS_Pow5(1.0 - cosTheta);
+}
+
+// Base F0 is defined against air; under the coat the interface is coat -> base.
+// Base IOR = (1 + sqrt(F0)) / (1 - sqrt(F0)), rearranged to avoid the division by zero
 float3 ZS_CoatBaseF0(float3 f0)
 {
-    float3 sqrtF0 = sqrt(saturate(f0));
-    float3 r = (1.0 - 5.0 * sqrtF0) / (5.0 - sqrtF0);
+    float3 s = sqrt(saturate(f0));
+    float3 a = 1.0 + s;
+    float3 b = _ZSClearCoatIOR * (1.0 - s);
+    float3 r = (a - b) / (a + b);
     return r * r;
+}
+
+// N: shading normal of the base, Ng: vertex normal
+float3 ZS_CoatNormal(float3 N, float3 Ng)
+{
+    float3 n = lerp(Ng, N, _ZSClearCoatNormalInfluence);
+    #if defined(ZS_COAT_NORMALMAP_ON)
+    n = SafeNormalize(n) + (g_ZSCoatMapNormalWS - Ng);   // add the coat map perturbation
+    #endif
+    return SafeNormalize(n);
 }
 
 // D * V without 1/pi (URP light is already multiplied by pi)

@@ -79,6 +79,17 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
     static readonly GUIContent ClearCoatMapLabel = new GUIContent(
         "Clear Coat Map", "R = Mask, G = Roughness (import with sRGB off). Multiplies the sliders.");
 
+    static readonly GUIContent CoatIorLabel = new GUIContent(
+        "IOR", "Index of refraction of the coat. 1.5: varnish, plastic. Higher reflects more.");
+
+    static readonly GUIContent CoatNormalInfluenceLabel = new GUIContent(
+        "Normal Map Influence",
+        "How much the coat follows the base normal and detail maps.\n" +
+        "0: smooth film over the relief. 1: the coat repeats it.");
+
+    static readonly GUIContent CoatNormalMapLabel = new GUIContent(
+        "Coat Normal Map", "Own relief of the coat (scratches, orange peel). Uses the albedo tiling.");
+
     static readonly GUIContent SheenMapLabel = new GUIContent(
         "Sheen Map", "RGB = Color, A = Roughness. Multiplies the values below.");
 
@@ -388,6 +399,12 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
             DrawTexture("_ZSClearCoatMap", ClearCoatMapLabel);
             Draw("_ZSClearCoatMask", "Mask");
             Draw("_ZSClearCoatRoughness", "Roughness");
+            Draw("_ZSClearCoatIOR", CoatIorLabel);
+            Draw("_ZSClearCoatNormalInfluence", CoatNormalInfluenceLabel);
+            var coatNormal = Prop("_ZSClearCoatNormalMap");
+            if (coatNormal != null)
+                materialEditor.TexturePropertySingleLine(CoatNormalMapLabel, coatNormal,
+                    coatNormal.textureValue != null ? Prop("_ZSClearCoatNormalScale") : null);
             EditorGUI.indentLevel--;
         }
         EditorGUILayout.HelpBox("Forward / Forward+ only.", MessageType.None);
@@ -646,6 +663,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         SyncToggleKeyword(m, "_ZSNormalSelfShadow", "_ZS_NORMAL_SELF_SHADOW");
         SyncToggleKeyword(m, "_ZSClearCoat", "_ZS_CLEARCOAT");
         SyncToggleKeyword(m, "_ZSSheen", "_ZS_SHEEN");
+        SetKw(m, "_ZS_COAT_NORMALMAP", IsOn(m, "_ZSClearCoat") && HasTex(m, "_ZSClearCoatNormalMap"));
 
         SetKw(m, "_NORMALMAP", HasTex(m, "_BumpMap") || HasTex(m, "_DetailNormalMap"));
 

@@ -150,7 +150,7 @@ struct ZSShading
     float  NoV;         // abs(dot) + eps
     bool   useSpec;
 #if defined(ZS_CLEARCOAT_ON)
-    float3 coatN;       // vertex normal
+    float3 coatN;       // see ZS_CoatNormal
     float  coatA2;
     float  coatMask;
 #endif
@@ -268,7 +268,7 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     float diffuseRoughness    = perceptualRoughness;   // Burley uses roughness BEFORE specular AA
 
 #if defined(ZS_CLEARCOAT_ON)
-    float3 coatN         = Ng;
+    float3 coatN         = ZS_CoatNormal(N, Ng);
     float  coatNoV       = saturate(dot(coatN, V));
     float  coatRoughness = max(g_ZSCoatRoughness, ZS_MIN_PERCEPTUAL_ROUGHNESS);
     // f90 stays as computed from the air-interface F0; a rough coat also blurs the base
@@ -280,6 +280,11 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     float coatA2    = max(coatAlpha * coatAlpha, 1e-6);
     #else
     float coatA2    = max(ZS_FilterRoughness2(coatN, coatAlpha * coatAlpha), 1e-6);
+    #endif
+    #if defined(ZS_TOKSVIG_ON)
+    // The part of the base normal map the coat follows brings its variance with it
+    float coatVariance = g_ZSNormalVariance * _ZSClearCoatNormalInfluence * _ZSClearCoatNormalInfluence;
+    coatA2          = min(coatA2 + min(2.0 * coatVariance * _ZSToksvigStrength, ZS_TOKSVIG_MAX), 1.0);
     #endif
     coatAlpha       = sqrt(coatA2);
     coatRoughness   = sqrt(coatAlpha);
@@ -395,14 +400,21 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
 #endif
 
 #if defined(ZS_CLEARCOAT_ON)
+        float3 coatR = reflect(-V, coatN);
+    #if defined(_ZS_HORIZON_OFF)
+        float coatHorizon = 1.0;
+    #else
+        float coatHorizon = saturate(1.0 + ZS_HORIZON_FADE * dot(coatR, Ng));
+        coatHorizon *= coatHorizon;
+    #endif
         float3 coatEnv = float3(GlossyEnvironmentReflection(
-            half3(reflect(-V, coatN)), inputData.positionWS, half(coatRoughness), half(1.0),
+            half3(coatR), inputData.positionWS, half(coatRoughness), half(1.0),
             inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
         float2 coatDfg = ZS_EnvBRDFApprox(coatRoughness, coatNoV);
-        float  coatOcc = ZS_LobeOcclusion(coatNoV, ao, coatAlpha);
+        float  coatOcc = ZS_LobeOcclusion(coatNoV, ao, coatAlpha) * coatHorizon;
         float  coatFv  = ZS_CoatFresnel(coatNoV) * s.coatMask;
         gi = gi * (1.0 - coatFv)
-           + coatEnv * ((ZS_CLEARCOAT_F0 * coatDfg.x + coatDfg.y) * s.coatMask * coatOcc);
+           + coatEnv * ((ZS_CoatF0() * coatDfg.x + coatDfg.y) * s.coatMask * coatOcc);
 #endif
 
         if (IsOnlyAOLightingFeatureEnabled())
