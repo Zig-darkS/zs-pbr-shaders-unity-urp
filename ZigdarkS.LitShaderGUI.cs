@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using UnityEditor;
 using UnityEditor.Rendering;
@@ -704,3 +705,4 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         ValidateMaterial(material);
     }
 }
+#endif
