@@ -151,8 +151,8 @@ struct ZSShading
     float3 V;
     float  NoV;         // abs(dot) + eps
     bool   useSpec;
-#if defined(_ZS_TERMINATOR_FADE)
-    float3 Ng;          // geometric normal, see _ZS_TERMINATOR_FADE
+#if !defined(_ZS_TERMINATOR_OFF)
+    float3 Ng;          // geometric normal, see _ZS_TERMINATOR_OFF
 #endif
 #if defined(ZS_CLEARCOAT_ON)
     float3 coatN;       // see ZS_CoatNormal
@@ -173,7 +173,7 @@ float3 ZS_LightPBR(ZSShading s, Light light, float selfShadow)
     // Geometric terminator: a light behind the real surface cannot light normal map relief.
     // Smooth fade instead of a hard cut, so there is no visible line where the light ends.
     // Scales both the base and the coat (they share `incoming`)
-#if defined(_ZS_TERMINATOR_FADE)
+#if !defined(_ZS_TERMINATOR_OFF)
     float terminator = smoothstep(ZS_TERMINATOR_START, ZS_TERMINATOR_END, dot(s.Ng, L));
     if (terminator <= 0.0)
         return 0.0;
@@ -192,7 +192,7 @@ float3 ZS_LightPBR(ZSShading s, Light light, float selfShadow)
 
     float  atten    = light.distanceAttenuation * light.shadowAttenuation * selfShadow;
     float3 incoming = float3(light.color) * atten;
-#if defined(_ZS_TERMINATOR_FADE)
+#if !defined(_ZS_TERMINATOR_OFF)
     incoming *= terminator;
 #endif
     float3 radiance = incoming * NoL;
@@ -347,7 +347,7 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     s.V          = V;
     s.NoV        = NoV;
     s.useSpec    = useSpecularHighlights;
-#if defined(_ZS_TERMINATOR_FADE)
+#if !defined(_ZS_TERMINATOR_OFF)
     s.Ng         = Ng;
 #endif
 #if defined(ZS_CLEARCOAT_ON)

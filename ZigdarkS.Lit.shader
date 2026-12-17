@@ -59,8 +59,8 @@ Shader "ZigdarkS/Lit"
         [Enum(Fade, 0, None, 1)] _ZSHorizonModel("ZS Horizon Occlusion", Float) = 0
         [Enum(MultiBounce, 0, URPLinear, 1)] _ZSDiffuseAOModel("ZS Diffuse AO", Float) = 0
         [Enum(Dominant, 0, Mirror, 1)] _ZSReflectionDirModel("ZS Reflection Direction", Float) = 0
-        // 1 fades direct light by the geometric normal, so normal map relief is not lit on the far side
-        [Enum(Off, 0, Fade, 1)] _ZSTerminatorModel("ZS Geometric Terminator", Float) = 0
+        // Fade: direct light is faded by the geometric normal, so normal map relief is not lit on the far side
+        [Enum(Fade, 0, None, 1)] _ZSTerminatorModel("ZS Geometric Terminator", Float) = 0
         // 2 adds specular AA from normal map variance (Toksvig / vMF)
         [Enum(Off, 0, Geometric, 1, GeometricAndNormalMap, 2)] _ZSSpecularAA("ZS Specular AA", Float) = 2
         // Replaced by the options above, kept only to upgrade old materials
@@ -233,7 +233,7 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ZS_HORIZON_OFF
             #pragma shader_feature_local_fragment _ZS_DIFFUSE_AO_URP
             #pragma shader_feature_local_fragment _ZS_REFLECTION_MIRROR
-            #pragma shader_feature_local_fragment _ZS_TERMINATOR_FADE
+            #pragma shader_feature_local_fragment _ZS_TERMINATOR_OFF
             #pragma shader_feature_local_fragment _ZS_SPECULAR_AA_OFF
             #pragma shader_feature_local_fragment _ZS_NORMAL_TOKSVIG
             // ZigdarkS layers
