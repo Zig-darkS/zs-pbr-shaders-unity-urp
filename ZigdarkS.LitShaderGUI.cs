@@ -145,6 +145,18 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
             "Dominant (Default)", "Mirror"),
     };
 
+    // Not in LightingOptions on purpose: MigrateLighting turns every option there to its second
+    // variant for old "Enhanced Lighting off" materials, and this one must stay Off for them
+    const string TerminatorProperty = "_ZSTerminatorModel";
+    const string TerminatorKeyword  = "_ZS_TERMINATOR_FADE";
+    static readonly string[] TerminatorNames = { "Off (Default)", "Fade" };
+
+    static readonly GUIContent TerminatorLabel = new GUIContent(
+        "Geometric Terminator",
+        "Fade: direct light is faded out by the geometric (vertex) normal, so normal map relief\n" +
+        "is not lit on the side that faces away from the light (pores and cracks on the dark\n" +
+        "side of a sphere). Smooth transition, no hard line.");
+
     // Default first; the values follow the shader enum (2, 1, 0)
     static readonly string[] SpecularAANames = { "Geometric + Normal Map (Default)", "Geometric", "None" };
     static readonly int[] SpecularAAValues = { 2, 1, 0 };
@@ -322,6 +334,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
     {
         foreach (var option in LightingOptions)
             DrawPopup(Prop(option.Property), option.Label, option.Names);
+        DrawPopup(Prop(TerminatorProperty), TerminatorLabel, TerminatorNames);
 
         var specularAA = Prop("_ZSSpecularAA");
         if (specularAA != null)
@@ -653,6 +666,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         // Lighting options; also clears the keyword of the removed toggle
         foreach (var option in LightingOptions)
             SetKw(m, option.Keyword, IsOn(m, option.Property));
+        SetKw(m, TerminatorKeyword, IsOn(m, TerminatorProperty));
         int specularAA = m.HasProperty("_ZSSpecularAA") ? Mathf.RoundToInt(m.GetFloat("_ZSSpecularAA")) : 2;
         SetKw(m, "_ZS_SPECULAR_AA_OFF", specularAA == 0);
         SetKw(m, "_ZS_NORMAL_TOKSVIG", specularAA == 2);

@@ -10,6 +10,8 @@
 #define ZS_HORIZON_FADE             1.3
 #define ZS_MAX_SPEC_TERM            1000.0       // protection against fp16 overflow on point light speculars
 #define ZS_TOKSVIG_MAX              0.25         // max addition to roughness^2 from normal map variance
+#define ZS_TERMINATOR_START         -0.05        // dot(Ng, L) where direct light is fully cut
+#define ZS_TERMINATOR_END           0.2          // dot(Ng, L) from which the normal map is trusted fully
 
 // Normal map specular AA (Toksvig-style, von Mises-Fisher). ForwardLit only
 #if defined(_ZS_NORMAL_TOKSVIG) && defined(_NORMALMAP)
@@ -149,6 +151,9 @@ struct ZSShading
     float3 V;
     float  NoV;         // abs(dot) + eps
     bool   useSpec;
+#if defined(_ZS_TERMINATOR_FADE)
+    float3 Ng;          // geometric normal, see _ZS_TERMINATOR_FADE
+#endif
 #if defined(ZS_CLEARCOAT_ON)
     float3 coatN;       // see ZS_CoatNormal
     float  coatA2;
@@ -164,6 +169,16 @@ struct ZSShading
 float3 ZS_LightPBR(ZSShading s, Light light, float selfShadow)
 {
     float3 L   = float3(light.direction);
+
+    // Geometric terminator: a light behind the real surface cannot light normal map relief.
+    // Smooth fade instead of a hard cut, so there is no visible line where the light ends.
+    // Scales both the base and the coat (they share `incoming`)
+#if defined(_ZS_TERMINATOR_FADE)
+    float terminator = smoothstep(ZS_TERMINATOR_START, ZS_TERMINATOR_END, dot(s.Ng, L));
+    if (terminator <= 0.0)
+        return 0.0;
+#endif
+
     float  NoL = saturate(dot(s.N, L));
 #if defined(ZS_CLEARCOAT_ON)
     // The coat has its own normal: it can be lit where the normal-mapped base is not
@@ -177,6 +192,9 @@ float3 ZS_LightPBR(ZSShading s, Light light, float selfShadow)
 
     float  atten    = light.distanceAttenuation * light.shadowAttenuation * selfShadow;
     float3 incoming = float3(light.color) * atten;
+#if defined(_ZS_TERMINATOR_FADE)
+    incoming *= terminator;
+#endif
     float3 radiance = incoming * NoL;
 
     float3 H   = SafeNormalize(L + s.V);
@@ -329,6 +347,9 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     s.V          = V;
     s.NoV        = NoV;
     s.useSpec    = useSpecularHighlights;
+#if defined(_ZS_TERMINATOR_FADE)
+    s.Ng         = Ng;
+#endif
 #if defined(ZS_CLEARCOAT_ON)
     s.coatN      = coatN;
     s.coatA2     = coatA2;
