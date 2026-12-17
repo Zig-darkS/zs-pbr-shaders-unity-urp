@@ -57,6 +57,7 @@ Shader "ZigdarkS/Lit"
         [Enum(SplitSum, 0, URP, 1)] _ZSEnvBrdfModel("ZS Environment BRDF", Float) = 0
         [Enum(Lagarde, 0, URPAO, 1)] _ZSSpecOcclusionModel("ZS Specular Occlusion", Float) = 0
         [Enum(Fade, 0, None, 1)] _ZSHorizonModel("ZS Horizon Occlusion", Float) = 0
+        [Enum(Clip, 0, None, 1)] _ZSDiffuseHorizonModel("ZS Diffuse Horizon Occlusion", Float) = 0
         [Enum(MultiBounce, 0, URPLinear, 1)] _ZSDiffuseAOModel("ZS Diffuse AO", Float) = 0
         [Enum(Dominant, 0, Mirror, 1)] _ZSReflectionDirModel("ZS Reflection Direction", Float) = 0
         // Fade: direct light is faded by the geometric normal, so normal map relief is not lit on the far side
@@ -231,6 +232,7 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ZS_ENV_BRDF_URP
             #pragma shader_feature_local_fragment _ZS_SPEC_OCCLUSION_URP
             #pragma shader_feature_local_fragment _ZS_HORIZON_OFF
+            #pragma shader_feature_local_fragment _ZS_DIFFUSE_HORIZON_OFF
             #pragma shader_feature_local_fragment _ZS_DIFFUSE_AO_URP
             #pragma shader_feature_local_fragment _ZS_REFLECTION_MIRROR
             #pragma shader_feature_local_fragment _ZS_TERMINATOR_OFF

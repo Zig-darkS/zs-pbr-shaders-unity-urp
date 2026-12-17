@@ -407,7 +407,16 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
         float3 diffuseAO = ZS_MultiBounceAO(ao, float3(brdfData.albedo));
 #endif
 
-        float3 giDiffuse = float3(inputData.bakedGI) * diffuseColor * diffuseAO;
+#if defined(_ZS_DIFFUSE_HORIZON_OFF)
+        float diffuseHorizon = 1.0;
+#else
+        // Normal map relief that leans away from the geometric surface sees less of the sky above it:
+        // irradiance of a uniform sky clipped by the geometric plane is (1 + cos(theta)) / 2,
+        // theta = angle between N and Ng. Flat areas (N == Ng) are untouched
+        float diffuseHorizon = saturate(0.5 + 0.5 * dot(N, Ng));
+#endif
+
+        float3 giDiffuse = float3(inputData.bakedGI) * diffuseColor * diffuseAO * diffuseHorizon;
         float3 giSpec    = indirectSpec * envSpecColor * specOcc;
         float3 gi        = giDiffuse + giSpec;
 

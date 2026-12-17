@@ -137,6 +137,10 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         new LightingOption("_ZSHorizonModel", "_ZS_HORIZON_OFF", "Horizon Occlusion",
             "Fade: hides reflections that point below the geometric surface.",
             "Fade (Default)", "None"),
+        new LightingOption("_ZSDiffuseHorizonModel", "_ZS_DIFFUSE_HORIZON_OFF", "Diffuse Horizon Occlusion",
+            "Clip: ambient diffuse light is reduced where the normal map leans away from the geometric\n" +
+            "surface, as the part of the sky behind the real surface is not visible. Flat areas are unchanged.",
+            "Clip (Default)", "None"),
         new LightingOption("_ZSDiffuseAOModel", "_ZS_DIFFUSE_AO_URP", "Diffuse AO",
             "Multi Bounce: occlusion is lighter and tinted on bright albedo.",
             "Multi Bounce (Default)", "URP (Linear)"),
