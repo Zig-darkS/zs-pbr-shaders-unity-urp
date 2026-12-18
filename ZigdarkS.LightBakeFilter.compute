@@ -1,0 +1,114 @@
+// =============================================================================
+//  ZigdarkS light baker: post processing of an atlas.
+//      Resolve  accumulated sum -> average, alpha = coverage
+//      Denoise  edge aware (world position + normal) bilateral filter
+//      Dilate   grows covered texels into empty neighbours (bilinear filtering / UV seams)
+// =============================================================================
+
+#pragma kernel Resolve
+#pragma kernel Denoise
+#pragma kernel Dilate
+
+Texture2D<float4>   _Accum;
+Texture2D<float4>   _Pos;
+Texture2D<float4>   _Nrm;
+Texture2D<float4>   _Src;
+RWTexture2D<float4> _Dst;
+
+uint  _Size;
+float _InvSamples;
+int   _Radius;
+float _PosSigma;
+float _NrmPower;
+
+[numthreads(8, 8, 1)]
+void Resolve(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Size || id.y >= _Size)
+        return;
+
+    float cov = _Pos[id.xy].w > 0.5 ? 1.0 : 0.0;
+    _Dst[id.xy] = float4(_Accum[id.xy].rgb * (_InvSamples * cov), cov);
+}
+
+[numthreads(8, 8, 1)]
+void Denoise(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Size || id.y >= _Size)
+        return;
+
+    float4 c = _Src[id.xy];
+    if (c.a < 0.5)
+    {
+        _Dst[id.xy] = c;
+        return;
+    }
+
+    float3 p0 = _Pos[id.xy].xyz;
+    float3 n0 = normalize(_Nrm[id.xy].xyz);
+    float  invPos = 0.5 / max(_PosSigma * _PosSigma, 1e-8);
+    float  invSpatial = 0.5 / max(0.25 * (float)(_Radius * _Radius), 0.25);
+
+    float3 sum  = 0.0;
+    float  wsum = 0.0;
+
+    for (int dy = -_Radius; dy <= _Radius; dy++)
+    {
+        for (int dx = -_Radius; dx <= _Radius; dx++)
+        {
+            int2 q = int2(id.xy) + int2(dx, dy);
+            if (any(q < 0) || any(q >= (int)_Size))
+                continue;
+
+            float4 s = _Src[q];
+            if (s.a < 0.5)
+                continue;
+
+            float3 d  = _Pos[q].xyz - p0;
+            float  wp = exp(-dot(d, d) * invPos);
+            float  wn = pow(saturate(dot(n0, normalize(_Nrm[q].xyz))), _NrmPower);
+            float  ws = exp(-(float)(dx * dx + dy * dy) * invSpatial);
+            float  w  = wp * wn * ws;
+
+            sum  += s.rgb * w;
+            wsum += w;
+        }
+    }
+
+    _Dst[id.xy] = float4(wsum > 1e-6 ? sum / wsum : c.rgb, 1.0);
+}
+
+[numthreads(8, 8, 1)]
+void Dilate(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Size || id.y >= _Size)
+        return;
+
+    float4 c = _Src[id.xy];
+    if (c.a > 0.5)
+    {
+        _Dst[id.xy] = c;
+        return;
+    }
+
+    float3 sum = 0.0;
+    float  cnt = 0.0;
+    for (int dy = -1; dy <= 1; dy++)
+    {
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            int2 q = int2(id.xy) + int2(dx, dy);
+            if (any(q < 0) || any(q >= (int)_Size))
+                continue;
+
+            float4 s = _Src[q];
+            if (s.a > 0.5)
+            {
+                sum += s.rgb;
+                cnt += 1.0;
+            }
+        }
+    }
+
+    _Dst[id.xy] = cnt > 0.0 ? float4(sum / cnt, 1.0) : c;
+}

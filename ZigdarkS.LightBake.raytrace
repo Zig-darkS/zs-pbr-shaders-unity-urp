@@ -1,0 +1,256 @@
+// =============================================================================
+//  ZigdarkS light baker: DXR ray generation + miss.
+//  Hit shading lives in ZigdarkS.LightBakeHit.shader (pass "ZSLightBake").
+//
+//  Units follow URP: a light of intensity I on a white perpendicular surface gives 1 * I,
+//  so the lightmap holds E / pi (irradiance over pi) and the shader multiplies it by albedo.
+//  Cosine weighted sampling makes the indirect estimate simply the mean of incoming radiance.
+//
+//  Light order in _ZSLights: [0, _ZSDirectCount) are Baked lights (direct + bounce),
+//  [_ZSDirectCount, _ZSLightCount) are Mixed lights (bounce only: their direct part is realtime).
+// =============================================================================
+
+#pragma max_recursion_depth 1
+
+#include "ZigdarkS.LightBake.Common.hlsl"
+
+RaytracingAccelerationStructure _ZSAccel;
+RWTexture2D<float4> _ZSAccum;     // rgb: sum of samples
+Texture2D<float4>   _ZSPos;       // xyz: world position, w: coverage
+Texture2D<float4>   _ZSNormal;    // xyz: world normal
+TextureCube<float4> _ZSSkyCube;
+SamplerState        sampler_linear_clamp;
+
+struct ZSBakeLight
+{
+    float4 a;   // xyz position, w range
+    float4 b;   // xyz direction TO the light (-forward), w unused
+    float4 c;   // rgb color * intensity (linear), w softness (dir: half angle in rad, point/spot: radius in m)
+    float4 d;   // x spot scale, y spot offset, z type (0 dir, 1 point, 2 spot), w 1 = casts no shadow
+};
+StructuredBuffer<ZSBakeLight> _ZSLights;
+
+uint   _ZSSeed;
+uint   _ZSSamples;
+uint   _ZSMaxBounces;
+uint   _ZSDirectCount;
+uint   _ZSLightCount;
+float  _ZSBias;
+float  _ZSClamp;
+float  _ZSUseSkyCube;
+float  _ZSSkyIntensity;
+float4 _ZSSkyColor;
+
+static const float ZS_PI = 3.14159265;
+
+// --- Random ------------------------------------------------------------------
+
+uint ZS_PCG(uint v)
+{
+    uint state = v * 747796405u + 2891336453u;
+    uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+float ZS_Rand(inout uint s)
+{
+    s = ZS_PCG(s);
+    return float(s >> 8) * (1.0 / 16777216.0);
+}
+
+void ZS_Basis(float3 n, out float3 t, out float3 b)
+{
+    float3 up = abs(n.y) < 0.999 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    t = normalize(cross(up, n));
+    b = cross(n, t);
+}
+
+float3 ZS_CosineSample(float3 n, inout uint rng)
+{
+    float u1 = ZS_Rand(rng);
+    float u2 = ZS_Rand(rng);
+    float r   = sqrt(u1);
+    float phi = 2.0 * ZS_PI * u2;
+    float3 t, b;
+    ZS_Basis(n, t, b);
+    return normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(max(0.0, 1.0 - u1)));
+}
+
+// --- Environment -------------------------------------------------------------
+
+float3 ZS_Sky(float3 dir)
+{
+    float3 c = _ZSSkyColor.rgb;
+    if (_ZSUseSkyCube > 0.5)
+        c = _ZSSkyCube.SampleLevel(sampler_linear_clamp, dir, 0).rgb;
+    return c * _ZSSkyIntensity;
+}
+
+// --- Lights ------------------------------------------------------------------
+
+// Returns color * NoL * attenuation (no visibility). L: direction to the light, tMax: shadow ray length.
+// Softness jitters the light direction / position, accumulation over samples converges to a soft shadow.
+float3 ZS_EvalLight(ZSBakeLight l, float3 P, float3 N, inout uint rng, out float3 L, out float tMax)
+{
+    uint  type   = (uint)(l.d.z + 0.5);
+    float radius = l.c.w;
+    float atten  = 1.0;
+
+    if (type == 0u)
+    {
+        L = normalize(l.b.xyz);
+        if (radius > 0.0)
+        {
+            float3 t, b;
+            ZS_Basis(L, t, b);
+            float r = tan(radius) * sqrt(ZS_Rand(rng));
+            float a = 2.0 * ZS_PI * ZS_Rand(rng);
+            L = normalize(L + t * (r * cos(a)) + b * (r * sin(a)));
+        }
+        tMax = 1e20;
+    }
+    else
+    {
+        float3 pos = l.a.xyz;
+        if (radius > 0.0)
+        {
+            float z  = 1.0 - 2.0 * ZS_Rand(rng);
+            float a  = 2.0 * ZS_PI * ZS_Rand(rng);
+            float rr = sqrt(max(0.0, 1.0 - z * z));
+            pos += float3(rr * cos(a), rr * sin(a), z) * radius;
+        }
+
+        float3 d    = pos - P;
+        float  d2   = max(dot(d, d), 1e-6);
+        float  dist = sqrt(d2);
+        L    = d / dist;
+        tMax = max(dist - _ZSBias, 0.0);
+
+        // URP distance attenuation: 1/d^2 with a smooth window at the range
+        float r2 = max(l.a.w * l.a.w, 1e-6);
+        float q  = d2 / r2;
+        float w  = saturate(1.0 - q * q);
+        atten = w * w / d2;
+
+        if (type == 2u)
+        {
+            float s = saturate(dot(normalize(l.b.xyz), L) * l.d.x + l.d.y);
+            atten *= s * s;
+        }
+    }
+
+    return l.c.rgb * (saturate(dot(N, L)) * atten);
+}
+
+// One random light out of the first `count`, weighted by `count` (unbiased).
+float3 ZS_SampleDirect(float3 P, float3 N, uint count, inout uint rng)
+{
+    if (count == 0u)
+        return float3(0.0, 0.0, 0.0);
+
+    uint idx = min((uint)(ZS_Rand(rng) * (float)count), count - 1u);
+    ZSBakeLight l = _ZSLights[idx];
+
+    float3 L;
+    float  tMax;
+    float3 e = ZS_EvalLight(l, P, N, rng, L, tMax);
+    if (all(e <= 0.0))
+        return float3(0.0, 0.0, 0.0);
+
+    if (l.d.w < 0.5)
+    {
+        RayDesc ray;
+        ray.Origin    = P;
+        ray.Direction = L;
+        ray.TMin      = 0.0;
+        ray.TMax      = tMax;
+
+        // The closest hit shader is skipped: payload.visible stays 0 on any hit, the miss shader sets it to 1
+        ZSBakePayload pl = ZS_NewBakePayload();
+        TraceRay(_ZSAccel, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER,
+                 0xFF, 0, 1, 0, ray, pl);
+        if (pl.visible < 0.5)
+            return float3(0.0, 0.0, 0.0);
+    }
+
+    return e * (float)count;
+}
+
+// --- Ray generation: one thread per lightmap texel ---------------------------
+
+[shader("raygeneration")]
+void ZSBakeRayGen()
+{
+    uint2  id     = DispatchRaysIndex().xy;
+    float4 posCov = _ZSPos[id];
+    if (posCov.w < 0.5)
+        return;
+
+    float3 P  = posCov.xyz;
+    float3 Ng = normalize(_ZSNormal[id].xyz);
+
+    uint   rng     = ZS_PCG(id.x ^ ZS_PCG(id.y ^ ZS_PCG(_ZSSeed)));
+    float3 origin0 = P + Ng * _ZSBias;
+    float3 sum     = float3(0.0, 0.0, 0.0);
+
+    for (uint s = 0u; s < _ZSSamples; s++)
+    {
+        // Direct light at the texel itself (Baked lights only)
+        float3 Lo = ZS_SampleDirect(origin0, Ng, _ZSDirectCount, rng);
+
+        float3 origin     = origin0;
+        float3 dir        = ZS_CosineSample(Ng, rng);
+        float3 throughput = float3(1.0, 1.0, 1.0);
+
+        [loop]
+        for (uint b = 0u; b < _ZSMaxBounces; b++)
+        {
+            RayDesc ray;
+            ray.Origin    = origin;
+            ray.Direction = dir;
+            ray.TMin      = 0.0;
+            ray.TMax      = 1e20;
+
+            ZSBakePayload pl = ZS_NewBakePayload();
+            TraceRay(_ZSAccel, RAY_FLAG_NONE, 0xFF, 0, 1, 0, ray, pl);
+
+            if (pl.hitT < 0.0)
+            {
+                Lo += throughput * ZS_Sky(dir);
+                break;
+            }
+
+            float3 Nh = normalize(pl.normal);
+            if (dot(Nh, dir) > 0.0)
+                Nh = -Nh;                                   // two-sided hits
+            float3 Ph = origin + dir * pl.hitT + Nh * _ZSBias;
+
+            Lo += throughput * pl.emission;
+            Lo += throughput * pl.albedo * ZS_SampleDirect(Ph, Nh, _ZSLightCount, rng);
+            throughput *= pl.albedo;
+
+            // Russian roulette
+            if (b >= 2u)
+            {
+                float p = saturate(max(throughput.r, max(throughput.g, throughput.b)));
+                if (p < 1e-3 || ZS_Rand(rng) > p)
+                    break;
+                throughput /= p;
+            }
+
+            origin = Ph;
+            dir    = ZS_CosineSample(Nh, rng);
+        }
+
+        sum += min(Lo, _ZSClamp.xxx);
+    }
+
+    _ZSAccum[id] = _ZSAccum[id] + float4(sum, 0.0);
+}
+
+[shader("miss")]
+void ZSBakeMiss(inout ZSBakePayload payload : SV_RayPayload)
+{
+    payload.hitT    = -1.0;
+    payload.visible = 1.0;
+}
