@@ -8,6 +8,7 @@ desktop.ini
 *.swo
 *~
 *.log
+zzz.ignore.*
 *.meta
 *.csproj
 *.props
