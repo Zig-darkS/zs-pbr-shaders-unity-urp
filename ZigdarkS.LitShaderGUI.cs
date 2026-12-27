@@ -58,6 +58,17 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         "Every map (albedo, normals, masks, height, detail) uses the same weights and the same\n" +
         "Tiling, so they stay aligned on slopes and seams.");
 
+    static readonly GUIContent DevLabel = new GUIContent(
+        "Dev Texture",
+        "Prototype grid over the albedo. Follows the object's position and rotation, keeps its size\n" +
+        "when the object is scaled, needs no UVs.");
+
+    static readonly GUIContent DevGridLabel = new GUIContent(
+        "Grid Texture", "Alpha x Color alpha = coverage of the grid.");
+
+    static readonly GUIContent DevOverlayLabel = new GUIContent(
+        "Overlay Texture", "Only alpha is used, as a mask for the Color.");
+
     static readonly GUIContent AlbedoLabel = new GUIContent("Albedo Map", "Albedo (RGB) and Alpha (A).");
 
     static readonly GUIContent MetallicLabel = new GUIContent(
@@ -226,6 +237,47 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         EditorGUILayout.Space();
         DrawMapModePopup(Prop("_ZSMapMode"));
         DrawTileOffset(materialEditor, baseMapProp);
+
+        EditorGUILayout.Space();
+        DrawDevTexture();
+    }
+
+    void DrawDevTexture()
+    {
+        var toggle = Prop("_ZSDev");
+        if (toggle == null) return;
+
+        materialEditor.ShaderProperty(toggle, DevLabel);
+        if (toggle.floatValue <= 0.5f) return;
+
+        EditorGUI.indentLevel++;
+        var grid = Prop("_ZSDevGridMap");
+        if (grid != null)
+            materialEditor.TexturePropertySingleLine(DevGridLabel, grid, Prop("_ZSDevGridColor"));
+        var overlay = Prop("_ZSDevOverlayMap");
+        if (overlay != null)
+            materialEditor.TexturePropertySingleLine(DevOverlayLabel, overlay, Prop("_ZSDevOverlayColor"));
+        DrawDevTilingOffset(Prop("_ZSDevST"));
+        EditorGUI.indentLevel--;
+    }
+
+    // One Vector4: xy = tiling, zw = offset, shared by both dev textures
+    void DrawDevTilingOffset(MaterialProperty p)
+    {
+        if (p == null) return;
+        Vector4 st = p.vectorValue;
+
+        bool prevMixed = EditorGUI.showMixedValue;
+        EditorGUI.showMixedValue = p.hasMixedValue;
+        EditorGUI.BeginChangeCheck();
+        Vector2 tiling = EditorGUILayout.Vector2Field("Tiling (per meter)", new Vector2(st.x, st.y));
+        Vector2 offset = EditorGUILayout.Vector2Field("Offset", new Vector2(st.z, st.w));
+        if (EditorGUI.EndChangeCheck())
+        {
+            materialEditor.RegisterPropertyChangeUndo("Dev Tiling Offset");
+            p.vectorValue = new Vector4(tiling.x, tiling.y, offset.x, offset.y);
+        }
+        EditorGUI.showMixedValue = prevMixed;
     }
 
     void DrawMapModePopup(MaterialProperty p) => DrawPopup(p, MapModeLabel, MapModeNames);
@@ -672,6 +724,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         SyncToggleKeyword(m, "_ZSNormalSelfShadow", "_ZS_NORMAL_SELF_SHADOW");
         SyncToggleKeyword(m, "_ZSClearCoat", "_ZS_CLEARCOAT");
         SyncToggleKeyword(m, "_ZSSheen", "_ZS_SHEEN");
+        SyncToggleKeyword(m, "_ZSDev", "_ZS_DEV");
         SetKw(m, "_ZS_COAT_NORMALMAP", IsOn(m, "_ZSClearCoat") && HasTex(m, "_ZSClearCoatNormalMap"));
 
         SetKw(m, "_NORMALMAP", HasTex(m, "_BumpMap") || HasTex(m, "_DetailNormalMap"));

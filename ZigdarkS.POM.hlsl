@@ -558,7 +558,7 @@ bool ZS_ParallaxOcclusionMapping(inout float2 uv, float3 positionWS, float3 norm
     uv += uvShift * t;
     displacedPositionWS = posHit;
 
-#if defined(ZS_PLANAR_ON)
+#if defined(ZS_PLANAR_ON) || defined(_ZS_DEV)
     ZS_SetTriplanarPosition(posHit);
 #endif
     return true;

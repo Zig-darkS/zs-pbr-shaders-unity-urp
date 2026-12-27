@@ -22,6 +22,7 @@
 // =============================================================================
 
 #include "ZigdarkS.Triplanar.hlsl"
+#include "ZigdarkS.Dev.hlsl"
 
 TEXTURE2D(_ZSMaskMap);
 SAMPLER(sampler_ZSMaskMap);
@@ -113,6 +114,9 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
         GetCutoff());
 
     outSurfaceData.albedo = albedoAlpha.rgb * GetBaseColor().rgb;
+#if defined(_ZS_DEV)
+    outSurfaceData.albedo = ZS_ApplyDevTexture(outSurfaceData.albedo);
+#endif
     if (UseAlphaModulate())
         outSurfaceData.albedo = ApplyAlphaModulate(outSurfaceData.albedo, outSurfaceData.alpha);
 

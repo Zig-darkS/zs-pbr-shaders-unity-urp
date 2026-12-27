@@ -17,6 +17,14 @@ Shader "ZigdarkS/Lit"
 
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
 
+        // ---- ZigdarkS: Dev Texture (see ZigdarkS.Dev.hlsl) ----
+        [Toggle(_ZS_DEV)] _ZSDev("Dev Texture", Float) = 0
+        [NoScaleOffset] _ZSDevGridMap("Grid Texture", 2D) = "white" {}
+        [HDR] _ZSDevGridColor("Grid Color", Color) = (1,1,1,1)
+        [NoScaleOffset] _ZSDevOverlayMap("Overlay Texture", 2D) = "black" {}
+        [HDR] _ZSDevOverlayColor("Overlay Color", Color) = (0,0,0,0)
+        _ZSDevST("Dev Tiling (XY) Offset (ZW)", Vector) = (1,1,0.5,0.5)
+
         // Metallic map: PBR Standard (R) and Deprecated URP (RGB metallic, A smoothness)
         _Metallic("Metallic", Range(0.0, 1.0)) = 0.0
         _MetallicGlossMap("Metallic Map", 2D) = "white" {}
@@ -301,6 +309,7 @@ Shader "ZigdarkS/Lit"
 
             #pragma shader_feature_local_fragment _ _ZS_PBR_MASK _ZS_PACKED_MASK
             #pragma shader_feature_local_fragment _ZS_ROUGHNESSMAP
+            #pragma shader_feature_local_fragment _ZS_DEV
             #pragma shader_feature_local _ZS_TRIPLANAR
             #pragma shader_feature_local _ZS_BIPLANAR
             #define ZS_OVERRIDE_SURFACE         // mask modes (see ZigdarkS.Mask.hlsl)
@@ -579,6 +588,7 @@ Shader "ZigdarkS/Lit"
             // Includes
             #pragma shader_feature_local_fragment _ _ZS_PBR_MASK _ZS_PACKED_MASK
             #pragma shader_feature_local_fragment _ZS_ROUGHNESSMAP
+            #pragma shader_feature_local_fragment _ZS_DEV
             #define ZS_OVERRIDE_SURFACE
             #include "ZigdarkS.POMProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
@@ -912,6 +922,7 @@ Shader "ZigdarkS/Lit"
             // Includes
             #pragma shader_feature_local_fragment _ _ZS_PBR_MASK _ZS_PACKED_MASK
             #pragma shader_feature_local_fragment _ZS_ROUGHNESSMAP
+            #pragma shader_feature_local_fragment _ZS_DEV
             #define ZS_OVERRIDE_SURFACE
             #include "ZigdarkS.POMProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"

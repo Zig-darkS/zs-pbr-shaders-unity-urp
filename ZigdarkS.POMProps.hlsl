@@ -55,7 +55,10 @@
     float _ZSClearCoatRoughness;                        \
     float _ZSClearCoatIOR;                              \
     float _ZSClearCoatNormalInfluence;                  \
-    float _ZSClearCoatNormalScale;
+    float _ZSClearCoatNormalScale;                      \
+    float4 _ZSDevGridColor;                             \
+    float4 _ZSDevOverlayColor;                          \
+    float4 _ZSDevST;
 
 // Mask modes: rename URP functions so ZigdarkS.Mask.hlsl (after LitInput)
 // declares wrappers under original names. Enabled in pass: #define ZS_OVERRIDE_SURFACE
