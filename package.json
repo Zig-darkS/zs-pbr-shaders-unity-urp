@@ -1,0 +1,10 @@
+{
+    "name": "com.zig-darks.pbr-shaders-urp",
+    "version": "1.0.0",
+    "displayName": "Zig darkS™ PBR Shaders for URP",
+    "description": "Improved shaders based on URP Lit",
+    "unity": "7000.0",
+    "dependencies": {
+        "com.unity.render-pipelines.universal": "17.7.0"
+    }
+}
