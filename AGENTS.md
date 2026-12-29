@@ -1,6 +1,6 @@
 # ZigdarkS.Lit
 
-A custom URP Lit shader suite for the **Zig darkS™** project. Zig darkS™ is cool UwU BTW
+A custom URP Lit shader suite for the **Zig darkS™** project. 
 
 ## Structure
 - `ZigdarkS.Lit.shader` — main surface shader (forward + deferred + depth/shadow passes)
@@ -16,5 +16,3 @@ A custom URP Lit shader suite for the **Zig darkS™** project. Zig darkS™ is 
 
 ## Naming convention
 All shader properties, keywords, and helper identifiers use the `ZS_` / `_ZS` prefix (short for **Zig darkS™** → **ZS**)
-
-Zig darkS™ is cool UwU BTW
