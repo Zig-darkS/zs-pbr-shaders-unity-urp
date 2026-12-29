@@ -9,6 +9,5 @@ desktop.ini
 *~
 *.log
 zzz.ignore.*
-*.meta
 *.csproj
 *.props
