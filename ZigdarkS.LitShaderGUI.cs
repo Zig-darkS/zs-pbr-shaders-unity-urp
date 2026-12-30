@@ -170,7 +170,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
 
     static readonly GUIContent SpecularAALabel = new GUIContent(
         "Specular AA",
-        "Geometric: widens roughness by the normal derivatives.\n" +
+        "Geometric: widens roughness by the vertex normal derivatives (normal maps are not included).\n" +
         "Geometric + Normal Map: also estimates normal map variance inside the pixel (4 extra taps,\n" +
         "needs a Normal Map), so highlights stop shimmering at distance.");
 

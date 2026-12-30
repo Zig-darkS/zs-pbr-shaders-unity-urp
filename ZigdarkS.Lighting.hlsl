@@ -57,7 +57,9 @@ float2 ZS_EnvBRDFApprox(float perceptualRoughness, float NoV)
     return float2(-1.04, 1.04) * a004 + r.zw;
 }
 
-// Specular AA: add normal dispersion within the pixel to alpha^2
+// Geometric specular AA: add normal dispersion within the pixel to alpha^2.
+// Pass the VERTEX normal only: per-quad derivatives of a normal-mapped normal are noisy and flicker
+// under TAA jitter. Normal map variance is handled by ZS_NormalMapVariance
 float ZS_FilterRoughness2(float3 N, float a2)
 {
     float3 dndx = ddx(N);
@@ -297,7 +299,7 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     #if defined(_ZS_SPECULAR_AA_OFF)
     float coatA2    = max(coatAlpha * coatAlpha, 1e-6);
     #else
-    float coatA2    = max(ZS_FilterRoughness2(coatN, coatAlpha * coatAlpha), 1e-6);
+    float coatA2    = max(ZS_FilterRoughness2(g_ZSTriNg, coatAlpha * coatAlpha), 1e-6);
     #endif
     #if defined(ZS_TOKSVIG_ON)
     // The part of the base normal map the coat follows brings its variance with it
@@ -311,7 +313,7 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
 #if defined(_ZS_SPECULAR_AA_OFF)
     float a2     = max(alpha0 * alpha0, 1e-6);
 #else
-    float a2     = max(ZS_FilterRoughness2(N, alpha0 * alpha0), 1e-6);   // specular AA (geometric)
+    float a2     = max(ZS_FilterRoughness2(g_ZSTriNg, alpha0 * alpha0), 1e-6);   // specular AA (geometric)
 #endif
 #if defined(ZS_TOKSVIG_ON)
     // + sub-pixel normal map variance (variances add, same 2*sigma^2 convention as above)
