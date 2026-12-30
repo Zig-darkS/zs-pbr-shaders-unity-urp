@@ -1,40 +1,30 @@
-#ifndef ZIGDARKS_LAYERS_INCLUDED
-#define ZIGDARKS_LAYERS_INCLUDED
+#ifndef ZIGDARKS_CLEARCOAT_INCLUDED
+#define ZIGDARKS_CLEARCOAT_INCLUDED
 
 // =============================================================================
-//  ZigdarkS: material layers on top of the base BRDF. ForwardLit only.
+//  ZigdarkS Surface Model: Clear Coat layer (_ZS_CLEARCOAT). ForwardLit only.
 //
-//  Clear Coat (_ZS_CLEARCOAT): dielectric film with adjustable IOR (_ZSClearCoatIOR).
+//  Dielectric film with adjustable IOR (_ZSClearCoatIOR).
 //      GGX + Kelemen visibility. The base loses the energy the coat reflects.
 //      _ZSClearCoatMap: R = mask, G = roughness (multipliers of the sliders).
-//      Coat normal: _ZSClearCoatNormalInfluence blends from the vertex normal (0, smooth
-//      film) to the base normal incl. normal/detail maps (1). On top of that comes the
-//      optional own map _ZSClearCoatNormalMap (_ZS_COAT_NORMALMAP).
+//      Coat normal: _ZSClearCoatNormalInfluence blends from the vertex normal
+//      (0, smooth film) to the base normal incl. normal/detail maps (1).
+//      On top of that comes the optional own map _ZSClearCoatNormalMap
+//      (_ZS_COAT_NORMALMAP).
 //
-//  Sheen (_ZS_SHEEN): cloth-like retro-reflective lobe under the coat.
-//      Charlie distribution (Estevez & Kulla 2017) + Neubelt visibility.
-//      The base is scaled down by the sheen directional albedo.
-//      _ZSSheenMap: RGB = color, A = roughness (multipliers).
-//
-//  The new maps use the tiling of _BaseMap and its sampler (sampler slots are scarce).
-//  Include after ZS_Pow5 is declared (ZigdarkS.Lighting.hlsl does it).
+//  Uses the tiling of _BaseMap and its sampler (sampler slots are scarce).
 // =============================================================================
 
-#include "BRDF/ZigdarkS.BRDF.hlsl"
+#include "../Common/ZigdarkS.Planar.hlsl"
+#include "../BRDF/ZigdarkS.BRDF.hlsl"
 
 #if defined(_ZS_CLEARCOAT)
     #define ZS_CLEARCOAT_ON 1
-#endif
-#if defined(_ZS_SHEEN)
-    #define ZS_SHEEN_ON 1
 #endif
 
 #if defined(ZS_CLEARCOAT_ON) && defined(_ZS_COAT_NORMALMAP)
     #define ZS_COAT_NORMALMAP_ON 1
 #endif
-
-// ——— Per fragment parameters —————————————————————————————————————————————————
-// Filled by ZS_PrepareLayers in the fragment function, read in ZS_UniversalFragmentPBR
 
 #if defined(ZS_CLEARCOAT_ON)
 TEXTURE2D(_ZSClearCoatMap);
@@ -47,15 +37,9 @@ TEXTURE2D(_ZSClearCoatNormalMap);
 static float3 g_ZSCoatMapNormalWS = float3(0.0, 0.0, 0.0);   // vertex normal bent by the coat map
 #endif
 
-#if defined(ZS_SHEEN_ON)
-TEXTURE2D(_ZSSheenMap);
-static float3 g_ZSSheenColor     = float3(0.0, 0.0, 0.0);
-static float  g_ZSSheenRoughness = 0.5;
-#endif
-
 // uv: after POM, same as the rest of the surface maps
 // normalWS / tangentWS: interpolated vertex frame (for the coat normal map)
-void ZS_PrepareLayers(float2 uv, float3 normalWS, float4 tangentWS)
+void ZS_PrepareClearCoat(float2 uv, float3 normalWS, float4 tangentWS)
 {
 #if defined(ZS_CLEARCOAT_ON)
     float4 coat = float4(SAMPLE_TEXTURE2D(_ZSClearCoatMap, sampler_BaseMap, uv));
@@ -78,19 +62,7 @@ void ZS_PrepareLayers(float2 uv, float3 normalWS, float4 tangentWS)
             g_ZSTriPos, _BaseMap_ST, _ZSClearCoatNormalScale);
     #endif
 #endif
-
-#if defined(ZS_SHEEN_ON)
-    float4 sheen = float4(SAMPLE_TEXTURE2D(_ZSSheenMap, sampler_BaseMap, uv));
-    #if defined(ZS_PLANAR_ON)
-    if (g_ZSTriReady)
-        sheen = ZS_TriSample2D(_ZSSheenMap, sampler_BaseMap, g_ZSTriPos, _BaseMap_ST);
-    #endif
-    g_ZSSheenColor     = saturate(_ZSSheenColor.rgb * sheen.rgb);
-    g_ZSSheenRoughness = clamp(_ZSSheenRoughness * sheen.a, ZS_MIN_SHEEN_ROUGHNESS, 1.0);
-#endif
 }
-
-// ——— Clear Coat ——————————————————————————————————————————————————————————————
 
 #if defined(ZS_CLEARCOAT_ON)
 // Reflectance of the air -> coat interface at normal incidence (IOR 1.5 -> 0.04)
@@ -121,4 +93,4 @@ float3 ZS_CoatNormal(float3 N, float3 Ng)
 }
 #endif
 
-#endif // ZIGDARKS_LAYERS_INCLUDED
+#endif // ZIGDARKS_CLEARCOAT_INCLUDED
