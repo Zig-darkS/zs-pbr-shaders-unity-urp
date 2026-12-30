@@ -2,6 +2,7 @@
 #define ZIGDARKS_LIGHTING_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Common/ZigdarkS.Common.hlsl"
 
 // ——— Settings ————————————————————————————————————————————————————————————————
 #define ZS_MIN_PERCEPTUAL_ROUGHNESS 0.045
@@ -25,12 +26,6 @@ static float g_ZSNormalVariance = 0.0;
 #endif
 
 // ——— Helpers —————————————————————————————————————————————————————————————————
-
-float ZS_Pow5(float x)
-{
-    float x2 = x * x;
-    return x2 * x2 * x;
-}
 
 // Disney/Burley diffuse, energy-normalized variant (Lagarde & de Rousiers 2014, Frostbite)
 // Returns a multiplier for albedo. The 1/pi is omitted: in URP light is already multiplied by pi,

@@ -16,6 +16,7 @@
 //  relief stays aligned with the projected albedo. UV mode marches in UV space.
 // =============================================================================
 
+#include "Common/ZigdarkS.Common.hlsl"
 #include "ZigdarkS.Mask.hlsl"
 
 // --- Enabling ---------------------------------------------------------------
@@ -381,27 +382,6 @@ float ZS_NormalShadowForDir(float3 Ldir)
     #define LightingPhysicallyBased(brdfData, brdfDataClearCoat, light, normalWS, viewDirectionWS, clearCoatMask, useSpecularHighlights, useClearCoat) \
         ZS_HookLightingPhysicallyBased(brdfData, brdfDataClearCoat, light, normalWS, viewDirectionWS, clearCoatMask, useSpecularHighlights, useClearCoat)
 #endif
-
-// --- Helper functions for passes ------------------------------------
-
-float ZS_DeviceDepth(float3 positionWS)
-{
-    float4 clip = TransformWorldToHClip(positionWS);
-    float depth = clip.z / clip.w;
-    depth = (UNITY_NEAR_CLIP_VALUE < 0.0) ? (depth * 0.5 + 0.5) : depth;
-    return depth;
-}
-
-float3 ZS_ReconstructPositionWS(float4 positionCS)
-{
-    float2 uvSS = positionCS.xy * rcp(_ScaledScreenParams.xy);
-    return ComputeWorldSpacePosition(uvSS, positionCS.z, UNITY_MATRIX_I_VP);
-}
-
-float3 ZS_NormalFromDerivatives(float3 positionWS)
-{
-    return normalize(cross(ddx(positionWS), ddy(positionWS)));
-}
 
 // -----------------------------------------------------------------------------
 //  Main POM function.
