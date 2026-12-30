@@ -1,5 +1,5 @@
-#ifndef ZIGDARKS_DEV_INCLUDED
-#define ZIGDARKS_DEV_INCLUDED
+#ifndef ZIGDARKS_DEV_TEXTURE_INCLUDED
+#define ZIGDARKS_DEV_TEXTURE_INCLUDED
 
 // =============================================================================
 //  ZigdarkS: Dev Texture (_ZS_DEV), replaces the ScaleTilingShader graph.
@@ -9,9 +9,11 @@
 //  One projection per pixel, picked by the geometric normal (no blending).
 //  Only albedo changes; all other maps keep the material's Mapping / Tiling.
 //
-//  Include AFTER ZigdarkS.Triplanar.hlsl. The pass must call ZS_PrepareTriplanar.
+//  The pass must call ZS_PrepareTriplanar (Common/ZigdarkS.Planar.hlsl).
 //  Statically batched meshes have an identity matrix, i.e. world coordinates.
 // =============================================================================
+
+#include "../Common/ZigdarkS.Planar.hlsl"
 
 #if defined(_ZS_DEV)
 
@@ -72,4 +74,4 @@ half3 ZS_ApplyDevTexture(half3 baseColor)
 
 #endif // _ZS_DEV
 
-#endif // ZIGDARKS_DEV_INCLUDED
+#endif // ZIGDARKS_DEV_TEXTURE_INCLUDED

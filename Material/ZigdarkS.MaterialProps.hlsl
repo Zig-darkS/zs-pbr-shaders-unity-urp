@@ -1,8 +1,8 @@
-#ifndef ZIGDARKS_POM_PROPS_INCLUDED
-#define ZIGDARKS_POM_PROPS_INCLUDED
+#ifndef ZIGDARKS_MATERIAL_PROPS_INCLUDED
+#define ZIGDARKS_MATERIAL_PROPS_INCLUDED
 
 // =============================================================================
-//  ZigdarkS POM: material properties inside cbuffer UnityPerMaterial.
+//  ZigdarkS Material Properties: material fields inside cbuffer UnityPerMaterial.
 //
 //  Include in EVERY pass STRICTLY BEFORE LitInput.hlsl.
 //
@@ -60,7 +60,7 @@
     float4 _ZSDevOverlayColor;                          \
     float4 _ZSDevST;
 
-// Mask modes: rename URP functions so ZigdarkS.Mask.hlsl (after LitInput)
+// Mask modes: rename URP functions so Material/ZigdarkS.SurfaceMaps.hlsl (after LitInput)
 // declares wrappers under original names. Enabled in pass: #define ZS_OVERRIDE_SURFACE
 // BEFORE include of this file.
 #if defined(ZS_OVERRIDE_SURFACE)
@@ -68,9 +68,9 @@
     #define SampleMetallicSpecGloss          ZS_URP_SampleMetallicSpecGloss
 #endif
 
-// Mapping: ZigdarkS.Triplanar.hlsl (after LitInput) provides the real samplers,
+// Mapping: Material/ZigdarkS.SurfaceMaps.hlsl (after LitInput) provides the real samplers,
 // URP pass code keeps calling them under the original names.
 #define SampleBaseMap          ZS_URP_SampleBaseMap
 #define SampleMetallicGlossMap ZS_URP_SampleMetallicGlossMap
 
-#endif // ZIGDARKS_POM_PROPS_INCLUDED
+#endif // ZIGDARKS_MATERIAL_PROPS_INCLUDED

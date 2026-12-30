@@ -3,6 +3,7 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Common/ZigdarkS.Common.hlsl"
+#include "Material/ZigdarkS.SurfaceMaps.hlsl"
 
 // ——— Settings ————————————————————————————————————————————————————————————————
 #define ZS_MIN_PERCEPTUAL_ROUGHNESS 0.045
@@ -13,17 +14,6 @@
 #define ZS_TOKSVIG_MAX              0.25         // max addition to roughness^2 from normal map variance
 #define ZS_TERMINATOR_START         -0.05        // dot(Ng, L) where direct light is fully cut
 #define ZS_TERMINATOR_END           0.2          // dot(Ng, L) from which the normal map is trusted fully
-
-// Normal map specular AA (Toksvig-style, von Mises-Fisher). ForwardLit only
-#if defined(_ZS_NORMAL_TOKSVIG) && defined(_NORMALMAP)
-    #define ZS_TOKSVIG_ON 1
-#endif
-
-#if defined(ZS_TOKSVIG_ON)
-// Slope variance of the normal map inside the pixel footprint. Filled in the fragment
-// function (needs ddx/ddy at top level), read in ZS_UniversalFragmentPBR
-static float g_ZSNormalVariance = 0.0;
-#endif
 
 // ——— Helpers —————————————————————————————————————————————————————————————————
 
@@ -63,29 +53,6 @@ float ZS_FilterRoughness2(float3 N, float a2)
     float kernel = min(2.0 * variance, ZS_SPECAA_KAPPA);
     return saturate(a2 + kernel);
 }
-
-#if defined(ZS_TOKSVIG_ON)
-// Toksvig / vMF: mean length r of unit normals in the footprint -> concentration kappa,
-// slope variance ~ 1/kappa. No dependence on the image encoding
-// Standard normal maps store XY only (Z is reconstructed to unit length), so the shortening
-// of the averaged normal is estimated from 4 fine taps inside the pixel footprint
-float ZS_NormalMapVariance(float2 uv, float3 posWS, float2 dUVdx, float2 dUVdy, float3 dPdx, float3 dPdy)
-{
-    float2 ox = dUVdx * 0.25;
-    float2 oy = dUVdy * 0.25;
-    float3 wx = dPdx * 0.25;
-    float3 wy = dPdy * 0.25;
-
-    float3 sum = normalize(ZS_SampleNormalAtTS(posWS + wx + wy, uv + ox + oy, ox, oy, wx, wy))
-               + normalize(ZS_SampleNormalAtTS(posWS + wx - wy, uv + ox - oy, ox, oy, wx, wy))
-               + normalize(ZS_SampleNormalAtTS(posWS - wx + wy, uv - ox + oy, ox, oy, wx, wy))
-               + normalize(ZS_SampleNormalAtTS(posWS - wx - wy, uv - ox - oy, ox, oy, wx, wy));
-
-    float r     = min(length(sum) * 0.25, 0.9999);
-    float kappa = r * (3.0 - r * r) / (1.0 - r * r);   // Banerjee et al. approximation
-    return 1.0 / max(kappa, 1e-3);
-}
-#endif
 
 // Jimenez 2016, "Practical Real-Time Strategies for Accurate Indirect Occlusion"
 float3 ZS_MultiBounceAO(float visibility, float3 albedo)

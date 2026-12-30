@@ -313,7 +313,7 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local _ZS_TRIPLANAR
             #pragma shader_feature_local _ZS_BIPLANAR
             #define ZS_OVERRIDE_SURFACE         // mask modes (see ZigdarkS.Mask.hlsl)
-            #include "ZigdarkS.POMProps.hlsl"   // BEFORE LitInput: puts _ZSPom* in UnityPerMaterial
+            #include "Material/ZigdarkS.MaterialProps.hlsl"   // BEFORE LitInput: puts _ZSPom* in UnityPerMaterial
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #define ZS_HOOK_MAIN_LIGHT_SHADOW   // self-shadowing of main light (ForwardLit only)
             #include "ZigdarkS.POM.hlsl"
@@ -449,9 +449,9 @@ Shader "ZigdarkS/Lit"
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
             // Includes
-            #include "ZigdarkS.POMProps.hlsl"
+            #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "ZigdarkS.Triplanar.hlsl"
+            #include "Material/ZigdarkS.SurfaceMaps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
 
             struct ZSShadowVaryings
@@ -590,7 +590,7 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ZS_ROUGHNESSMAP
             #pragma shader_feature_local_fragment _ZS_DEV
             #define ZS_OVERRIDE_SURFACE
-            #include "ZigdarkS.POMProps.hlsl"
+            #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "ZigdarkS.POM.hlsl"
 
@@ -673,7 +673,7 @@ Shader "ZigdarkS/Lit"
 
             // Includes
             #pragma shader_feature_local_fragment _ZS_PACKED_MASK
-            #include "ZigdarkS.POMProps.hlsl"
+            #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "ZigdarkS.POM.hlsl"
 
@@ -803,7 +803,7 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ _ZS_PBR_MASK _ZS_PACKED_MASK
             #pragma shader_feature_local_fragment _ZS_ROUGHNESSMAP
             #define ZS_OVERRIDE_SURFACE
-            #include "ZigdarkS.POMProps.hlsl"
+            #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "ZigdarkS.POM.hlsl"
 
@@ -924,9 +924,9 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ZS_ROUGHNESSMAP
             #pragma shader_feature_local_fragment _ZS_DEV
             #define ZS_OVERRIDE_SURFACE
-            #include "ZigdarkS.POMProps.hlsl"
+            #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "ZigdarkS.Mask.hlsl"
+            #include "Material/ZigdarkS.SurfaceMaps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitMetaPass.hlsl"
 
             // Own vertex stage: planar mapping needs the world position, URP's meta varyings have none.
@@ -1021,7 +1021,7 @@ Shader "ZigdarkS/Lit"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // Includes
-            #include "ZigdarkS.POMProps.hlsl"
+            #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Universal2D.hlsl"
             ENDHLSL
@@ -1051,9 +1051,9 @@ Shader "ZigdarkS/Lit"
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
 
             // Includes
-            #include "ZigdarkS.POMProps.hlsl"
+            #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "ZigdarkS.Triplanar.hlsl"
+            #include "Material/ZigdarkS.SurfaceMaps.hlsl"
             #include "ZigdarkS.MotionVectors.hlsl"
             ENDHLSL
         }
@@ -1093,9 +1093,9 @@ Shader "ZigdarkS/Lit"
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
 
             // Includes
-            #include "ZigdarkS.POMProps.hlsl"
+            #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "ZigdarkS.Triplanar.hlsl"
+            #include "Material/ZigdarkS.SurfaceMaps.hlsl"
             #include "ZigdarkS.MotionVectors.hlsl"
             ENDHLSL
         }
