@@ -316,8 +316,9 @@ Shader "ZigdarkS/Lit"
             #include "Material/ZigdarkS.MaterialProps.hlsl"   // BEFORE LitInput: puts _ZSPom* in UnityPerMaterial
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #define ZS_HOOK_MAIN_LIGHT_SHADOW   // self-shadowing of main light (ForwardLit only)
-            #include "ZigdarkS.POM.hlsl"
-            #include "ZigdarkS.Lighting.hlsl"
+            #include "Material/ZigdarkS.Parallax.hlsl"
+            #include "Lighting/ZigdarkS.SelfShadow.hlsl"
+            #include "Lighting/ZigdarkS.Lighting.hlsl"
             #define UniversalFragmentPBR ZS_UniversalFragmentPBR
 
             // URP interpolates tangents only for its own normal maps
@@ -592,7 +593,7 @@ Shader "ZigdarkS/Lit"
             #define ZS_OVERRIDE_SURFACE
             #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "ZigdarkS.POM.hlsl"
+            #include "Material/ZigdarkS.Parallax.hlsl"
 
             #define LitGBufferPassFragment LitGBufferPassFragment_URP
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitGBufferPass.hlsl"
@@ -675,7 +676,7 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ZS_PACKED_MASK
             #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "ZigdarkS.POM.hlsl"
+            #include "Material/ZigdarkS.Parallax.hlsl"
 
             #if defined(LOD_FADE_CROSSFADE)
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
@@ -805,7 +806,7 @@ Shader "ZigdarkS/Lit"
             #define ZS_OVERRIDE_SURFACE
             #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "ZigdarkS.POM.hlsl"
+            #include "Material/ZigdarkS.Parallax.hlsl"
 
             #define DepthNormalsFragment ZS_DepthNormalsFragment_URP
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"

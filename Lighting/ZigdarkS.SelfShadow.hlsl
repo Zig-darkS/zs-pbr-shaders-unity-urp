@@ -1,13 +1,13 @@
-#ifndef ZIGDARKS_POM_INCLUDED
-#define ZIGDARKS_POM_INCLUDED
+#ifndef ZIGDARKS_SELF_SHADOW_INCLUDED
+#define ZIGDARKS_SELF_SHADOW_INCLUDED
 
 // =============================================================================
-//  Temporary bridge: relief self-shadowing & ForwardLit main light hook.
-//  POM ray marching lives in Material/ZigdarkS.Parallax.hlsl.
-//  This file moves to Lighting/ZigdarkS.SelfShadow.hlsl in the Lighting step.
+//  ZigdarkS Self-Shadowing: relief self-shadowing (POM height ray march +
+//  normal map slope march) and ForwardLit main light shadow hook.
+//  Include BEFORE URP ShaderLibrary/Lighting.hlsl in ForwardLit.
 // =============================================================================
 
-#include "Material/ZigdarkS.Parallax.hlsl"
+#include "../Material/ZigdarkS.Parallax.hlsl"
 
 #if defined(ZS_POM_SHADOW_ON)
 // POM relief shadow for light with direction Ldir (surface -> light).
@@ -200,4 +200,4 @@ float ZS_NormalShadowForDir(float3 Ldir)
         ZS_HookLightingPhysicallyBased(brdfData, brdfDataClearCoat, light, normalWS, viewDirectionWS, clearCoatMask, useSpecularHighlights, useClearCoat)
 #endif
 
-#endif // ZIGDARKS_POM_INCLUDED
+#endif // ZIGDARKS_SELF_SHADOW_INCLUDED

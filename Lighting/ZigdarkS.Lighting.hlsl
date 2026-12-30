@@ -1,8 +1,11 @@
 #ifndef ZIGDARKS_LIGHTING_INCLUDED
 #define ZIGDARKS_LIGHTING_INCLUDED
 
+// Include SelfShadow BEFORE URP Lighting.hlsl so ForwardLit's _MainLightColor
+// and LightingPhysicallyBased hooks are active when Lighting.hlsl is parsed.
+#include "ZigdarkS.SelfShadow.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Surface/ZigdarkS.Lit.hlsl"
+#include "../Surface/ZigdarkS.Lit.hlsl"
 
 // Relief self-shadowing for additional light sources
 // (main light gets it via g_ZSSelfShadow / _MainLightColor)
@@ -30,6 +33,108 @@ float3 ZS_LightPBR(ZSShading s, Light light, float selfShadow)
 {
     float atten = light.distanceAttenuation * light.shadowAttenuation * selfShadow;
     return ZS_EvaluateDirectSurface(s, float3(light.direction), float3(light.color), atten);
+}
+
+// ——— Indirect lighting ———————————————————————————————————————————————————————
+
+URP_LIGHT_ACCUM3 ZS_EvaluateIndirectLighting(
+    InputData inputData,
+    AmbientOcclusionFactor aoFactor,
+    float3 albedo,
+    ZSShading s,
+    float  alpha,
+    float  perceptualRoughness,
+    float3 envSpecColor,
+    float  NoVs,
+    float3 Ng,
+    bool   useEnvironmentReflections
+#if defined(ZS_CLEARCOAT_ON)
+    , float coatNoV
+    , float coatRoughness
+    , float coatAlpha
+#endif
+#if defined(ZS_SHEEN_ON)
+    , float sheenAlbedo
+#endif
+)
+{
+    float ao = saturate(float(aoFactor.indirectAmbientOcclusion));
+
+    float3 R = reflect(-s.V, s.N);
+#if defined(_ZS_HORIZON_OFF)
+    float horizon = 1.0;
+#else
+    float horizon = saturate(1.0 + ZS_HORIZON_FADE * dot(R, Ng));
+    horizon *= horizon;
+#endif
+
+#if defined(_ZS_REFLECTION_MIRROR)
+    float3 Rd = R;
+#else
+    // For rough surfaces the dominant direction is closer to normal
+    float  dominant = (1.0 - alpha) * (sqrt(1.0 - alpha) + alpha);
+    float3 Rd = normalize(lerp(s.N, R, dominant));
+#endif
+
+    float3 indirectSpec = float3(GlossyEnvironmentReflection(
+        half3(Rd), inputData.positionWS, half(perceptualRoughness), half(1.0),
+        inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
+
+#if defined(_ZS_SPEC_OCCLUSION_URP)
+    float specOcc = ao * horizon;
+#else
+    float specOcc = ZS_SpecularOcclusion(NoVs, ao, alpha) * horizon;
+#endif
+#if defined(_ZS_DIFFUSE_AO_URP)
+    float3 diffuseAO = ao;
+#else
+    float3 diffuseAO = ZS_MultiBounceAO(ao, albedo);
+#endif
+
+#if defined(_ZS_DIFFUSE_HORIZON_OFF)
+    float diffuseHorizon = 1.0;
+#else
+    // Normal map relief that leans away from the geometric surface sees less of the sky above it:
+    // irradiance of a uniform sky clipped by the geometric plane is (1 + cos(theta)) / 2,
+    // theta = angle between N and Ng. Flat areas (N == Ng) are untouched
+    float diffuseHorizon = saturate(0.5 + 0.5 * dot(s.N, Ng));
+#endif
+
+    float3 giDiffuse = float3(inputData.bakedGI) * s.diffuse * diffuseAO * diffuseHorizon;
+    float3 giSpec    = indirectSpec * envSpecColor * specOcc;
+    float3 gi        = giDiffuse + giSpec;
+
+#if defined(ZS_SHEEN_ON)
+    // Approximation: the GGX-prefiltered probe stands in for a Charlie-prefiltered one
+    float3 sheenEnv = float3(GlossyEnvironmentReflection(
+        half3(R), inputData.positionWS, half(s.sheenRoughness), half(1.0),
+        inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
+    float  sheenOcc = ZS_LobeOcclusion(NoVs, ao, s.sheenRoughness * s.sheenRoughness) * horizon;
+    gi = gi * s.sheenScale + sheenEnv * s.sheenColor * (sheenAlbedo * sheenOcc);
+#endif
+
+#if defined(ZS_CLEARCOAT_ON)
+    float3 coatR = reflect(-s.V, s.coatN);
+    #if defined(_ZS_HORIZON_OFF)
+    float coatHorizon = 1.0;
+    #else
+    float coatHorizon = saturate(1.0 + ZS_HORIZON_FADE * dot(coatR, Ng));
+    coatHorizon *= coatHorizon;
+    #endif
+    float3 coatEnv = float3(GlossyEnvironmentReflection(
+        half3(coatR), inputData.positionWS, half(coatRoughness), half(1.0),
+        inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
+    float2 coatDfg = ZS_EnvBRDFApprox(coatRoughness, coatNoV);
+    float  coatOcc = ZS_LobeOcclusion(coatNoV, ao, coatAlpha) * coatHorizon;
+    float  coatFv  = ZS_CoatFresnel(coatNoV) * s.coatMask;
+    gi = gi * (1.0 - coatFv)
+       + coatEnv * ((ZS_CoatF0() * coatDfg.x + coatDfg.y) * s.coatMask * coatOcc);
+#endif
+
+    if (IsOnlyAOLightingFeatureEnabled())
+        return URP_LIGHT_ACCUM3(ao, ao, ao);
+    else
+        return URP_LIGHT_ACCUM3(gi);
 }
 
 // ——— Main function ———————————————————————————————————————————————————————————
@@ -103,85 +208,19 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     LightingData lightingData = CreateLightingData(inputData, surfaceData);
 
     // ——— Indirect lighting ———————————————————————————————————————————————————
-    {
-        float ao = saturate(float(aoFactor.indirectAmbientOcclusion));
-
-        float3 R = reflect(-V, N);
-#if defined(_ZS_HORIZON_OFF)
-        float horizon = 1.0;
-#else
-        float horizon = saturate(1.0 + ZS_HORIZON_FADE * dot(R, Ng));
-        horizon *= horizon;
-#endif
-
-#if defined(_ZS_REFLECTION_MIRROR)
-        float3 Rd = R;
-#else
-        // For rough surfaces the dominant direction is closer to normal
-        float  dominant = (1.0 - alpha) * (sqrt(1.0 - alpha) + alpha);
-        float3 Rd = normalize(lerp(N, R, dominant));
-#endif
-
-        float3 indirectSpec = float3(GlossyEnvironmentReflection(
-            half3(Rd), inputData.positionWS, half(perceptualRoughness), half(1.0),
-            inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
-
-#if defined(_ZS_SPEC_OCCLUSION_URP)
-        float specOcc = ao * horizon;
-#else
-        float specOcc = ZS_SpecularOcclusion(NoVs, ao, alpha) * horizon;
-#endif
-#if defined(_ZS_DIFFUSE_AO_URP)
-        float3 diffuseAO = ao;
-#else
-        float3 diffuseAO = ZS_MultiBounceAO(ao, float3(brdfData.albedo));
-#endif
-
-#if defined(_ZS_DIFFUSE_HORIZON_OFF)
-        float diffuseHorizon = 1.0;
-#else
-        // Normal map relief that leans away from the geometric surface sees less of the sky above it:
-        // irradiance of a uniform sky clipped by the geometric plane is (1 + cos(theta)) / 2,
-        // theta = angle between N and Ng. Flat areas (N == Ng) are untouched
-        float diffuseHorizon = saturate(0.5 + 0.5 * dot(N, Ng));
-#endif
-
-        float3 giDiffuse = float3(inputData.bakedGI) * diffuseColor * diffuseAO * diffuseHorizon;
-        float3 giSpec    = indirectSpec * envSpecColor * specOcc;
-        float3 gi        = giDiffuse + giSpec;
-
-#if defined(ZS_SHEEN_ON)
-        // Approximation: the GGX-prefiltered probe stands in for a Charlie-prefiltered one
-        float3 sheenEnv = float3(GlossyEnvironmentReflection(
-            half3(R), inputData.positionWS, half(s.sheenRoughness), half(1.0),
-            inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
-        float  sheenOcc = ZS_LobeOcclusion(NoVs, ao, s.sheenRoughness * s.sheenRoughness) * horizon;
-        gi = gi * s.sheenScale + sheenEnv * s.sheenColor * (sheenAlbedo * sheenOcc);
-#endif
-
+    lightingData.giColor = ZS_EvaluateIndirectLighting(
+        inputData, aoFactor, float3(brdfData.albedo), s,
+        alpha, perceptualRoughness, envSpecColor, NoVs, Ng,
+        useEnvironmentReflections
 #if defined(ZS_CLEARCOAT_ON)
-        float3 coatR = reflect(-V, s.coatN);
-    #if defined(_ZS_HORIZON_OFF)
-        float coatHorizon = 1.0;
-    #else
-        float coatHorizon = saturate(1.0 + ZS_HORIZON_FADE * dot(coatR, Ng));
-        coatHorizon *= coatHorizon;
-    #endif
-        float3 coatEnv = float3(GlossyEnvironmentReflection(
-            half3(coatR), inputData.positionWS, half(coatRoughness), half(1.0),
-            inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
-        float2 coatDfg = ZS_EnvBRDFApprox(coatRoughness, coatNoV);
-        float  coatOcc = ZS_LobeOcclusion(coatNoV, ao, coatAlpha) * coatHorizon;
-        float  coatFv  = ZS_CoatFresnel(coatNoV) * s.coatMask;
-        gi = gi * (1.0 - coatFv)
-           + coatEnv * ((ZS_CoatF0() * coatDfg.x + coatDfg.y) * s.coatMask * coatOcc);
+        , coatNoV
+        , coatRoughness
+        , coatAlpha
 #endif
-
-        if (IsOnlyAOLightingFeatureEnabled())
-            lightingData.giColor = URP_LIGHT_ACCUM3(ao, ao, ao);
-        else
-            lightingData.giColor = URP_LIGHT_ACCUM3(gi);
-    }
+#if defined(ZS_SHEEN_ON)
+        , sheenAlbedo
+#endif
+    );
 
     // ——— Direct lighting —————————————————————————————————————————————————————
     if (IsMatchingLightLayer(mainLight, meshRenderingLayers))
