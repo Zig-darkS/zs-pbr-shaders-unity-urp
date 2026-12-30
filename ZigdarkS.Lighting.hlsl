@@ -4,70 +4,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Common/ZigdarkS.Common.hlsl"
 #include "Material/ZigdarkS.SurfaceMaps.hlsl"
-
-// ——— Settings ————————————————————————————————————————————————————————————————
-#define ZS_MIN_PERCEPTUAL_ROUGHNESS 0.045
-#define ZS_SPECAA_SIGMA2            0.15915494   // 1/(2*pi)
-#define ZS_SPECAA_KAPPA             0.18         // max addition to roughness^2
-#define ZS_HORIZON_FADE             1.3
-#define ZS_MAX_SPEC_TERM            1000.0       // protection against fp16 overflow on point light speculars
-#define ZS_TOKSVIG_MAX              0.25         // max addition to roughness^2 from normal map variance
-#define ZS_TERMINATOR_START         -0.05        // dot(Ng, L) where direct light is fully cut
-#define ZS_TERMINATOR_END           0.2          // dot(Ng, L) from which the normal map is trusted fully
-
-// ——— Helpers —————————————————————————————————————————————————————————————————
-
-// Disney/Burley diffuse, energy-normalized variant (Lagarde & de Rousiers 2014, Frostbite)
-// Returns a multiplier for albedo. The 1/pi is omitted: in URP light is already multiplied by pi,
-// so this is directly comparable with Lambert (which equals 1.0 here)
-// Adds retro-reflection on rough surfaces at grazing angles and flattens falloff vs. Lambert
-float ZS_DiffuseBurley(float NoV, float NoL, float LoH, float perceptualRoughness)
-{
-    float energyBias   = lerp(0.0, 0.5, perceptualRoughness);
-    float energyFactor = lerp(1.0, 1.0 / 1.51, perceptualRoughness);
-    float fd90         = energyBias + 2.0 * LoH * LoH * perceptualRoughness;
-    float lightScatter = 1.0 + (fd90 - 1.0) * ZS_Pow5(1.0 - NoL);
-    float viewScatter  = 1.0 + (fd90 - 1.0) * ZS_Pow5(1.0 - NoV);
-    return lightScatter * viewScatter * energyFactor;
-}
-
-// Analytic split-sum (Karis / Lazarov). Returns (scale, bias) for F0 and F90:
-// specAlbedo = F0 * AB.x + F90 * AB.y
-float2 ZS_EnvBRDFApprox(float perceptualRoughness, float NoV)
-{
-    const float4 c0 = float4(-1.0, -0.0275, -0.572, 0.022);
-    const float4 c1 = float4( 1.0,  0.0425,  1.04, -0.04);
-    float4 r = perceptualRoughness * c0 + c1;
-    float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
-    return float2(-1.04, 1.04) * a004 + r.zw;
-}
-
-// Geometric specular AA: add normal dispersion within the pixel to alpha^2.
-// Pass the VERTEX normal only: per-quad derivatives of a normal-mapped normal are noisy and flicker
-// under TAA jitter. Normal map variance is handled by ZS_NormalMapVariance
-float ZS_FilterRoughness2(float3 N, float a2)
-{
-    float3 dndx = ddx(N);
-    float3 dndy = ddy(N);
-    float variance = ZS_SPECAA_SIGMA2 * (dot(dndx, dndx) + dot(dndy, dndy));
-    float kernel = min(2.0 * variance, ZS_SPECAA_KAPPA);
-    return saturate(a2 + kernel);
-}
-
-// Jimenez 2016, "Practical Real-Time Strategies for Accurate Indirect Occlusion"
-float3 ZS_MultiBounceAO(float visibility, float3 albedo)
-{
-    float3 a =  2.0404 * albedo - 0.3324;
-    float3 b = -4.7951 * albedo + 0.6417;
-    float3 c =  2.7552 * albedo + 0.6903;
-    return max(visibility.xxx, ((visibility * a + b) * visibility + c) * visibility);
-}
-
-// Lagarde & de Rousiers 2014
-float ZS_SpecularOcclusion(float NoV, float ao, float alpha)
-{
-    return saturate(pow(max(NoV + ao, 1e-4), exp2(-16.0 * alpha - 1.0)) - 1.0 + ao);
-}
+#include "BRDF/ZigdarkS.BRDF.hlsl"
 
 // Relief self-shadowing for additional light sources
 // (main light gets it via g_ZSSelfShadow / _MainLightColor)
@@ -90,16 +27,6 @@ float ZS_AdditionalSelfShadow(Light light)
 }
 
 #include "ZigdarkS.Layers.hlsl"   // Clear Coat, Sheen
-
-// AO -> occlusion of a specular-like lobe (follows the Specular Occlusion option)
-float ZS_LobeOcclusion(float NoV, float ao, float alpha)
-{
-#if defined(_ZS_SPEC_OCCLUSION_URP)
-    return ao;
-#else
-    return ZS_SpecularOcclusion(NoV, ao, alpha);
-#endif
-}
 
 // ——— Direct lighting —————————————————————————————————————————————————————————
 
@@ -176,21 +103,12 @@ float3 ZS_LightPBR(ZSShading s, Light light, float selfShadow)
         float  NoH = saturate(dot(s.N, H));
 
 #if defined(_ZS_SPECULAR_URP)
-        // Same approximation as DirectBRDFSpecular in URP, with the filtered roughness
-        float d    = NoH * NoH * (s.a2 - 1.0) + 1.00001;
-        float term = s.a2 / (d * d * max(0.1, LoH * LoH) * (sqrt(s.a2) * 4.0 + 2.0));
+        float term = ZS_DirectSpecularURPTerm(NoH, LoH, s.a2);
         brdf += min(term, ZS_MAX_SPEC_TERM) * s.f0 * s.energyComp;
 #else
-        // D (GGX, without 1/pi: in URP light is already multiplied by pi)
-        float d = (NoH * s.a2 - NoH) * NoH + 1.0;
-        float D = s.a2 / max(d * d, 1e-8);
-
-        // V (height-correlated Smith) = G / (4 NoL NoV)
-        float ggxV = NoL  * sqrt(s.NoV * s.NoV * (1.0 - s.a2) + s.a2);
-        float ggxL = s.NoV * sqrt(NoL  * NoL  * (1.0 - s.a2) + s.a2);
-        float Vis  = 0.5 / max(ggxV + ggxL, 1e-5);
-
-        float3 F = s.f0 + (s.f90 - s.f0) * ZS_Pow5(1.0 - LoH);
+        float D   = ZS_GGXDistribution(NoH, s.a2);
+        float Vis = ZS_SmithHeightCorrelatedVis(s.NoV, NoL, s.a2);
+        float3 F  = ZS_FresnelSchlick(s.f0, s.f90, LoH);
 
         brdf += min(D * Vis, ZS_MAX_SPEC_TERM) * F * s.energyComp;
 #endif
@@ -285,13 +203,8 @@ URP_LIGHT_ACCUM4 ZS_UniversalFragmentPBR(InputData inputData, SurfaceData surfac
     perceptualRoughness = sqrt(alpha);
 
     // Multi-scatter energy compensation
-    float2 dfg  = ZS_EnvBRDFApprox(perceptualRoughness, NoVs);
-    float  Ess  = max(dfg.x + dfg.y, 1e-3);
-#if defined(_ZS_ENERGY_COMP_OFF)
-    float3 energyComp   = 1.0;
-#else
-    float3 energyComp   = 1.0 + f0 * (rcp(Ess) - 1.0);
-#endif
+    float2 dfg        = ZS_EnvBRDFApprox(perceptualRoughness, NoVs);
+    float3 energyComp = ZS_EnergyCompensation(f0, dfg);
 #if defined(_ZS_ENV_BRDF_URP)
     float  fresnel4     = (1.0 - NoVs) * (1.0 - NoVs);
     fresnel4           *= fresnel4;
