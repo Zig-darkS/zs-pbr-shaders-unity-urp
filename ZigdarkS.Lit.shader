@@ -331,83 +331,7 @@ Shader "ZigdarkS/Lit"
             #undef LitPassFragment
             #undef UniversalFragmentPBR
 
-            #if defined(_CONTACT_SHADOWS_ON)
-            TEXTURE2D_X(_ContactShadowTexture);
-            #endif
-
-            void LitPassFragmentPOM(
-                Varyings input
-                , out half4 outColor : SV_Target0
-            #ifdef _WRITE_RENDERING_LAYERS
-                , out uint outRenderingLayers : SV_Target1
-            #endif
-            #if defined(ZS_POM_WRITE_DEPTH)
-                , out float outDepth : SV_Depth
-            #endif
-            )
-            {
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-
-                float2 screenUV = GetNormalizedScreenSpaceUV(input.positionCS);
-                float2 uvOrig = input.uv;   // UV before POM (for derivatives)
-
-                #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
-                    ZS_PrepareTriplanar(input.positionWS, input.normalWS, input.tangentWS);
-                #else
-                    ZS_PrepareTriplanar(input.positionWS, input.normalWS, float4(0.0, 0.0, 0.0, 1.0));
-                #endif
-
-            #if defined(ZS_POM_ON)
-                float3 displacedPositionWS;
-                bool applied = ZS_ParallaxOcclusionMapping(input.uv, input.positionWS, input.normalWS, displacedPositionWS);
-                #if defined(ZS_POM_WRITE_DEPTH)
-                    outDepth = applied ? ZS_DeviceDepth(displacedPositionWS) : input.positionCS.z;
-                #endif
-            #endif
-
-            #if defined(ZS_TOKSVIG_ON)
-                // Normal map variance inside the pixel (gradients of the ORIGINAL uv, at top level).
-                g_ZSNormalVariance = ZS_NormalMapVariance(
-                    input.uv, g_ZSTriPos, ddx(uvOrig), ddy(uvOrig),
-                    ddx(input.positionWS), ddy(input.positionWS));
-            #endif
-
-                // Clear coat / sheen maps, UV after POM
-            #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
-                ZS_PrepareLayers(input.uv, input.normalWS, input.tangentWS);
-            #else
-                ZS_PrepareLayers(input.uv, input.normalWS, float4(0.0, 0.0, 0.0, 1.0));
-            #endif
-
-            #if defined(ZS_NORMAL_SHADOW_ON)
-                // State for normal map shadow (ddx/ddy — only here, at top level).
-                ZS_PrepareNormalShadow(uvOrig, input.uv, input.positionWS, input.normalWS, input.tangentWS);
-            #endif
-
-                // Multiplier for MAIN light: POM/Normal shadows by its direction + contact shadows.
-                // Other sources (spot/point) are calculated separately in LightingPhysicallyBased hook.
-                float selfShadow = 1.0;
-            #if defined(ZS_POM_SHADOW_ON)
-                selfShadow *= ZS_PomShadowForDir(normalize(_MainLightPosition.xyz));
-            #endif
-            #if defined(ZS_NORMAL_SHADOW_ON)
-                selfShadow *= ZS_NormalShadowForDir(normalize(_MainLightPosition.xyz));
-            #endif
-            #if defined(_CONTACT_SHADOWS_ON) && !defined(_RECEIVE_SHADOWS_OFF)
-                selfShadow *= SAMPLE_TEXTURE2D_X_LOD(_ContactShadowTexture, sampler_LinearClamp, screenUV, 0).r;
-            #endif
-
-            #if defined(ZS_SELF_SHADOW_HOOKED)
-                g_ZSSelfShadow = selfShadow;   // main light (via _MainLightColor)
-            #endif
-
-            #ifdef _WRITE_RENDERING_LAYERS
-                LitPassFragment_URP(input, outColor, outRenderingLayers);
-            #else
-                LitPassFragment_URP(input, outColor);
-            #endif
-            }
+            #include "Rendering/ZigdarkS.ForwardPass.hlsl"
             ENDHLSL
         }
 
@@ -455,54 +379,7 @@ Shader "ZigdarkS/Lit"
             #include "Material/ZigdarkS.SurfaceMaps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
 
-            struct ZSShadowVaryings
-            {
-                #if defined(_ALPHATEST_ON)
-                    float2 uv       : TEXCOORD0;
-                #endif
-                #if defined(ZS_PLANAR_ON)
-                    float3 positionWS : TEXCOORD1;
-                    float3 normalWS   : TEXCOORD2;
-                #endif
-                float4 positionCS   : SV_POSITION;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-
-            ZSShadowVaryings ZSShadowPassVertex(Attributes input)
-            {
-                ZSShadowVaryings output = (ZSShadowVaryings)0;
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_TRANSFER_INSTANCE_ID(input, output);
-
-                output.positionCS = GetShadowPositionHClip(input);
-
-                #if defined(_ALPHATEST_ON)
-                    output.uv = TRANSFORM_TEX(input.texcoord, _BaseMap);
-                #endif
-                #if defined(ZS_PLANAR_ON)
-                    output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                    output.normalWS   = TransformObjectToWorldNormal(input.normalOS);
-                #endif
-
-                return output;
-            }
-
-            half4 ZSShadowPassFragment(ZSShadowVaryings input) : SV_Target
-            {
-                UNITY_SETUP_INSTANCE_ID(input);
-
-                #if defined(_ALPHATEST_ON)
-                    #if defined(ZS_PLANAR_ON)
-                        ZS_PrepareTriplanar(input.positionWS, input.normalWS, float4(0.0, 0.0, 0.0, 1.0));
-                    #endif
-                    half albedoAlpha = ZS_SampleBaseMap(input.uv).a;
-                    AlphaDiscard((UseSmoothnessTextureAlbedoChannelA() || UseGlossinessFromBaseAlpha()) ? _BaseColor.a : albedoAlpha * _BaseColor.a, _Cutoff);
-                #endif
-
-                LODFadeCrossFade(input.positionCS);
-
-                return 0;
-            }
+            #include "Rendering/ZigdarkS.ShadowCasterPass.hlsl"
             ENDHLSL
         }
 
@@ -600,38 +477,7 @@ Shader "ZigdarkS/Lit"
             #undef LitGBufferPassFragment
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
 
-            void LitGBufferPassFragmentPOM(
-                Varyings input
-                , out GBufferFragOutput output
-            #if defined(ZS_POM_WRITE_DEPTH)
-                , out float outDepth : SV_Depth
-            #endif
-            )
-            {
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-
-                #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
-                    ZS_PrepareTriplanar(input.positionWS, input.normalWS, input.tangentWS);
-                #else
-                    ZS_PrepareTriplanar(input.positionWS, input.normalWS, float4(0.0, 0.0, 0.0, 1.0));
-                #endif
-
-            #if defined(ZS_POM_ON)
-                float3 displacedPositionWS;
-                bool applied = ZS_ParallaxOcclusionMapping(input.uv, input.positionWS, input.normalWS, displacedPositionWS);
-                float pomDepth = applied ? ZS_DeviceDepth(displacedPositionWS) : input.positionCS.z;
-                #if defined(ZS_POM_WRITE_DEPTH)
-                    outDepth = pomDepth;
-                #endif
-            #endif
-
-                output = LitGBufferPassFragment_URP(input);
-
-            #if defined(ZS_POM_WRITE_DEPTH) && defined(GBUFFER_FEATURE_DEPTH)
-                output.depth = pomDepth;
-            #endif
-            }
+            #include "Rendering/ZigdarkS.GBufferPass.hlsl"
             ENDHLSL
         }
 
@@ -682,75 +528,7 @@ Shader "ZigdarkS/Lit"
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
             #endif
 
-            struct ZSDepthAttributes
-            {
-                float4 positionOS : POSITION;
-                float3 normalOS   : NORMAL;
-                float2 texcoord   : TEXCOORD0;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-
-            struct ZSDepthVaryings
-            {
-                float2 uv         : TEXCOORD0;
-                float3 positionWS : TEXCOORD1;
-                half3  normalWS   : TEXCOORD2;
-                float4 positionCS : SV_POSITION;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-                UNITY_VERTEX_OUTPUT_STEREO
-            };
-
-            ZSDepthVaryings ZSDepthOnlyVertex(ZSDepthAttributes input)
-            {
-                ZSDepthVaryings output = (ZSDepthVaryings)0;
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_TRANSFER_INSTANCE_ID(input, output);
-                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-
-                VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
-                VertexNormalInputs   normalInput = GetVertexNormalInputs(input.normalOS);
-
-                output.uv         = TRANSFORM_TEX(input.texcoord, _BaseMap);
-                output.positionWS = vertexInput.positionWS;
-                output.normalWS   = NormalizeNormalPerVertex(normalInput.normalWS);
-                output.positionCS = vertexInput.positionCS;
-                return output;
-            }
-
-            float ZSDepthOnlyFragment(
-                ZSDepthVaryings input
-            #if defined(ZS_POM_WRITE_DEPTH)
-                , out float outDepth : SV_Depth
-            #endif
-            ) : SV_Target
-            {
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-
-                ZS_PrepareTriplanar(input.positionWS, input.normalWS, float4(0.0, 0.0, 0.0, 1.0));
-
-                float depth = input.positionCS.z;
-
-            #if defined(ZS_POM_ON)
-                float3 displacedPositionWS;
-                if (ZS_ParallaxOcclusionMapping(input.uv, input.positionWS, input.normalWS, displacedPositionWS))
-                    depth = ZS_DeviceDepth(displacedPositionWS);
-
-                #if defined(ZS_POM_WRITE_DEPTH)
-                    outDepth = depth;
-                #endif
-            #endif
-
-                #if defined(_ALPHATEST_ON)
-                    Alpha(ZS_SampleBaseMap(input.uv).a, _BaseColor, _Cutoff);
-                #endif
-
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
-
-                return depth;
-            }
+            #include "Rendering/ZigdarkS.DepthOnlyPass.hlsl"
             ENDHLSL
         }
 
@@ -812,78 +590,7 @@ Shader "ZigdarkS/Lit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
             #undef DepthNormalsFragment
 
-            void DepthNormalsFragmentPOM(
-                Varyings input
-                , out half4 outNormalWS : SV_Target0
-            #ifdef _WRITE_RENDERING_LAYERS
-                , out uint outRenderingLayers : SV_Target1
-            #endif
-            #if defined(ZS_POM_WRITE_DEPTH)
-                , out float outDepth : SV_Depth
-            #endif
-            )
-            {
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-
-                float3 positionWS = ZS_ReconstructPositionWS(input.positionCS);
-            #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
-                ZS_PrepareTriplanar(positionWS, input.normalWS, input.tangentWS);
-            #else
-                ZS_PrepareTriplanar(positionWS, input.normalWS, float4(0.0, 0.0, 0.0, 1.0));
-            #endif
-
-            #if defined(ZS_POM_ON)
-                float3 displacedPositionWS;
-                bool applied = ZS_ParallaxOcclusionMapping(input.uv, positionWS, input.normalWS, displacedPositionWS);
-                #if defined(ZS_POM_WRITE_DEPTH)
-                    outDepth = applied ? ZS_DeviceDepth(displacedPositionWS) : input.positionCS.z;
-                #endif
-            #endif
-
-            #if defined(_ALPHATEST_ON) || defined(_WRITE_SMOOTHNESS)
-                float alpha = ZS_SampleBaseMap(input.uv).a;
-            #endif
-
-            #if defined(_ALPHATEST_ON)
-                half discardAlpha = half(alpha) * GetBaseColor().a;
-                if (UseSmoothnessTextureAlbedoChannelA() || UseGlossinessFromBaseAlpha())
-                    discardAlpha = GetBaseColor().a;
-                AlphaDiscard(discardAlpha, GetCutoff());
-            #endif
-
-                LODFadeCrossFade(input.positionCS);
-
-                half3 normalWS = input.normalWS;
-
-            #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
-                if (UseNormalMap() || UseDetailMap())
-                {
-                    float sgn = input.tangentWS.w;
-                    float3 bitangent = sgn * cross(input.normalWS.xyz, input.tangentWS.xyz);
-                    half3 normalTS = ZS_SampleNormalTS(input.uv);
-
-                    if (UseDetailMap())
-                    {
-                        half detailMask = ZS_SampleDetailMask(input.uv).a;
-                        half3 detailNormalTS = normalize(ZS_SampleDetailNormalTS(input.uv));
-                        normalTS = lerp(normalTS, BlendNormalRNM(normalTS, detailNormalTS), detailMask);
-                    }
-
-                    normalWS = TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangent.xyz, input.normalWS.xyz));
-                }
-            #endif
-
-                outNormalWS = half4(PackNormalWSToTexture(NormalizeNormalPerPixel(normalWS, UseNormalMap())), 0.0);
-
-            #if defined(_WRITE_SMOOTHNESS) && !defined(_SCREENSPACEREFLECTIONS_OFF)
-                outNormalWS.a = SampleMetallicSpecGloss(input.uv, alpha).a;
-            #endif
-
-            #ifdef _WRITE_RENDERING_LAYERS
-                outRenderingLayers = EncodeMeshRenderingLayer();
-            #endif
-            }
+            #include "Rendering/ZigdarkS.DepthNormalsPass.hlsl"
             ENDHLSL
         }
 
@@ -930,67 +637,7 @@ Shader "ZigdarkS/Lit"
             #include "Material/ZigdarkS.SurfaceMaps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitMetaPass.hlsl"
 
-            // Own vertex stage: planar mapping needs the world position, URP's meta varyings have none.
-            struct ZSMetaAttributes
-            {
-                float4 positionOS : POSITION;
-                float3 normalOS   : NORMAL;
-                float2 uv0        : TEXCOORD0;
-                float2 uv1        : TEXCOORD1;
-                float2 uv2        : TEXCOORD2;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-
-            struct ZSMetaVaryings
-            {
-                float4 positionCS : SV_POSITION;
-                float2 uv         : TEXCOORD0;
-                float3 positionWS : TEXCOORD1;
-                float3 normalWS   : TEXCOORD2;
-                #ifdef EDITOR_VISUALIZATION
-                    float2 VizUV      : TEXCOORD3;
-                    float4 LightCoord : TEXCOORD4;
-                #endif
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-
-            ZSMetaVaryings ZSMetaVertex(ZSMetaAttributes input)
-            {
-                ZSMetaVaryings output = (ZSMetaVaryings)0;
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_TRANSFER_INSTANCE_ID(input, output);
-
-                output.positionCS = UnityMetaVertexPosition(input.positionOS.xyz, input.uv1, input.uv2);
-                output.uv         = TRANSFORM_TEX(input.uv0, _BaseMap);
-                output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                output.normalWS   = TransformObjectToWorldNormal(input.normalOS);
-                #ifdef EDITOR_VISUALIZATION
-                    UnityEditorVizData(input.positionOS.xyz, input.uv0, input.uv1, input.uv2,
-                        output.VizUV, output.LightCoord);
-                #endif
-                return output;
-            }
-
-            half4 ZSMetaFragment(ZSMetaVaryings input) : SV_Target
-            {
-                UNITY_SETUP_INSTANCE_ID(input);
-
-                ZS_PrepareTriplanar(input.positionWS, input.normalWS, float4(0.0, 0.0, 0.0, 1.0));
-
-                SurfaceData surfaceData;
-                InitializeStandardLitSurfaceData(input.uv, surfaceData);
-
-                BRDFData brdfData = InitializeBRDFData(surfaceData, IsSpecularSetup(), UseAlphaPremultiply());
-
-                MetaInput metaInput;
-                metaInput.Albedo    = brdfData.diffuse + brdfData.specular * brdfData.roughness * 0.5;
-                metaInput.Emission  = surfaceData.emission;
-                #ifdef EDITOR_VISUALIZATION
-                    metaInput.VizUV     = input.VizUV;
-                    metaInput.LightCoord = input.LightCoord;
-                #endif
-                return UnityMetaFragment(metaInput);
-            }
+            #include "Rendering/ZigdarkS.MetaPass.hlsl"
 
             ENDHLSL
         }
@@ -1055,7 +702,7 @@ Shader "ZigdarkS/Lit"
             #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Material/ZigdarkS.SurfaceMaps.hlsl"
-            #include "ZigdarkS.MotionVectors.hlsl"
+            #include "Rendering/ZigdarkS.MotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -1097,7 +744,7 @@ Shader "ZigdarkS/Lit"
             #include "Material/ZigdarkS.MaterialProps.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Material/ZigdarkS.SurfaceMaps.hlsl"
-            #include "ZigdarkS.MotionVectors.hlsl"
+            #include "Rendering/ZigdarkS.MotionVectors.hlsl"
             ENDHLSL
         }
     }

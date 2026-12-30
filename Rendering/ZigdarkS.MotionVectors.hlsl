@@ -6,7 +6,7 @@
 //
 //  Same as URP ObjectMotionVectors.hlsl, except the alpha clip follows the
 //  planar mapping (_ZS_TRIPLANAR / _ZS_BIPLANAR), so cutout silhouettes match the lit pass.
-//  Include AFTER LitInput.hlsl and ZigdarkS.Triplanar.hlsl.
+//  Include AFTER LitInput.hlsl and Material/ZigdarkS.SurfaceMaps.hlsl.
 // =============================================================================
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
