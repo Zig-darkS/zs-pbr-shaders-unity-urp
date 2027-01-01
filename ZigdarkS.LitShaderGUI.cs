@@ -174,6 +174,12 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         "Geometric + Normal Map: also estimates normal map variance inside the pixel (4 extra taps,\n" +
         "needs a Normal Map), so highlights stop shimmering at distance.");
 
+    static readonly GUIContent LockLightingLabel = new GUIContent(
+        "Lock Lighting Models",
+        "On: ZigdarkS lighting models only, the URP-like options below cannot be selected.\n" +
+        "Off: pick them one by one to experiment. Your choices are kept while locked.\n" +
+        "Specular AA is not affected.");
+
     MaterialProperty[] _props;
 
     // —————————————————————————————————————————————————————————————————————————
@@ -380,9 +386,22 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
 
     void DrawLighting(Material material)
     {
-        foreach (var option in LightingOptions)
-            DrawPopup(Prop(option.Property), option.Label, option.Names);
+        var lockProp = Prop("_ZSLockLighting");
+        Draw("_ZSLockLighting", LockLightingLabel);
+        bool locked = lockProp != null && (lockProp.hasMixedValue || lockProp.floatValue > 0.5f);
+        using (new EditorGUI.DisabledScope(locked))
+        {
+            foreach (var option in LightingOptions)
+            {
+                // Show what is actually rendered: the default, not the stored choice
+                if (locked)
+                    EditorGUILayout.Popup(option.Label, 0, option.Names);
+                else
+                    DrawPopup(Prop(option.Property), option.Label, option.Names);
+            }
+        }
 
+        EditorGUILayout.Space();
         var specularAA = Prop("_ZSSpecularAA");
         if (specularAA != null)
         {
@@ -650,6 +669,8 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         {
             foreach (var option in LightingOptions)
                 m.SetFloat(option.Property, 1f);
+            if (m.HasProperty("_ZSLockLighting"))
+                m.SetFloat("_ZSLockLighting", 0f);   // keep the URP-like look
             m.SetFloat("_ZSSpecularAA", 0f);
         }
         else if (!IsOn(m, "_ZSNormalToksvig"))
@@ -711,8 +732,9 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         SetKw(m, "_ZS_ROUGHNESS", false);
 
         // Lighting options; also clears the keyword of the removed toggle
+        bool locked = IsOn(m, "_ZSLockLighting");
         foreach (var option in LightingOptions)
-            SetKw(m, option.Keyword, IsOn(m, option.Property));
+            SetKw(m, option.Keyword, !locked && IsOn(m, option.Property));
         int specularAA = m.HasProperty("_ZSSpecularAA") ? Mathf.RoundToInt(m.GetFloat("_ZSSpecularAA")) : 2;
         SetKw(m, "_ZS_SPECULAR_AA_OFF", specularAA == 0);
         SetKw(m, "_ZS_NORMAL_TOKSVIG", specularAA == 2);

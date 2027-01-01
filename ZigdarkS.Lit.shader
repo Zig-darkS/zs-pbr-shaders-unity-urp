@@ -59,6 +59,8 @@ Shader "ZigdarkS/Lit"
         _ParallaxMap("Height Map", 2D) = "black" {}
 
         // ---- ZigdarkS lighting (ForwardLit), keywords are set by the GUI ----
+        // On: the options below stay at their ZigdarkS defaults. Off: URP-like variants can be picked
+        [ToggleUI] _ZSLockLighting("ZS Lock Lighting Models", Float) = 1
         [Enum(Burley, 0, Lambert, 1)] _ZSDiffuseModel("ZS Diffuse", Float) = 0
         [Enum(GGXSmith, 0, URP, 1)] _ZSSpecularModel("ZS Specular", Float) = 0
         [Enum(MultiScatter, 0, None, 1)] _ZSEnergyModel("ZS Energy Compensation", Float) = 0
