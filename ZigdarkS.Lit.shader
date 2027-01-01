@@ -234,23 +234,24 @@ Shader "ZigdarkS/Lit"
             #pragma shader_feature_local_fragment _ZS_POM_SELF_SHADOW
             #pragma shader_feature_local_fragment _ZS_NORMAL_SELF_SHADOW
             #pragma shader_feature_local_fragment _ZS_POM_AMBIENT_OCCLUSION   // ZigdarkS AO
-            #pragma shader_feature_local_fragment _ZS_DIFFUSE_LAMBERT
-            #pragma shader_feature_local_fragment _ZS_SPECULAR_URP
-            #pragma shader_feature_local_fragment _ZS_ENERGY_COMP_OFF
-            #pragma shader_feature_local_fragment _ZS_ENV_BRDF_URP
-            #pragma shader_feature_local_fragment _ZS_SPEC_OCCLUSION_URP
-            #pragma shader_feature_local_fragment _ZS_HORIZON_OFF
-            #pragma shader_feature_local_fragment _ZS_DIFFUSE_HORIZON_OFF
-            #pragma shader_feature_local_fragment _ZS_DIFFUSE_AO_URP
-            #pragma shader_feature_local_fragment _ZS_REFLECTION_MIRROR
-            #pragma shader_feature_local_fragment _ZS_TERMINATOR_OFF
-            #pragma shader_feature_local_fragment _ZS_SPECULAR_AA_OFF
+            // Lighting models: runtime branches, no variants. Test them with if (), #if is always false
+            #pragma dynamic_branch_local_fragment _ _ZS_DIFFUSE_LAMBERT
+            #pragma dynamic_branch_local_fragment _ _ZS_SPECULAR_URP
+            #pragma dynamic_branch_local_fragment _ _ZS_ENERGY_COMP_OFF
+            #pragma dynamic_branch_local_fragment _ _ZS_ENV_BRDF_URP
+            #pragma dynamic_branch_local_fragment _ _ZS_SPEC_OCCLUSION_URP
+            #pragma dynamic_branch_local_fragment _ _ZS_HORIZON_OFF
+            #pragma dynamic_branch_local_fragment _ _ZS_DIFFUSE_HORIZON_OFF
+            #pragma dynamic_branch_local_fragment _ _ZS_DIFFUSE_AO_URP
+            #pragma dynamic_branch_local_fragment _ _ZS_REFLECTION_MIRROR
+            #pragma dynamic_branch_local_fragment _ _ZS_TERMINATOR_OFF
+            #pragma dynamic_branch_local_fragment _ _ZS_SPECULAR_AA_OFF
             #pragma shader_feature_local_fragment _ZS_NORMAL_TOKSVIG
             // ZigdarkS layers
             #pragma shader_feature_local_fragment _ZS_CLEARCOAT
             #pragma shader_feature_local _ZS_COAT_NORMALMAP   // also vertex: needs tangents
             #pragma shader_feature_local_fragment _ZS_SHEEN
-            #pragma multi_compile_fragment _ _CONTACT_SHADOWS_ON
+            #pragma dynamic_branch_fragment _ _CONTACT_SHADOWS_ON
 
             // Universal Pipeline keywords
 #if defined(UNITY_PLATFORM_META_QUEST)

@@ -61,44 +61,37 @@ URP_LIGHT_ACCUM3 ZS_EvaluateIndirectLighting(
     float ao = saturate(float(aoFactor.indirectAmbientOcclusion));
 
     float3 R = reflect(-s.V, s.N);
-#if defined(_ZS_HORIZON_OFF)
     float horizon = 1.0;
-#else
-    float horizon = saturate(1.0 + ZS_HORIZON_FADE * dot(R, Ng));
-    horizon *= horizon;
-#endif
+    if (!_ZS_HORIZON_OFF)
+    {
+        horizon = saturate(1.0 + ZS_HORIZON_FADE * dot(R, Ng));
+        horizon *= horizon;
+    }
 
-#if defined(_ZS_REFLECTION_MIRROR)
     float3 Rd = R;
-#else
-    // For rough surfaces the dominant direction is closer to normal
-    float  dominant = (1.0 - alpha) * (sqrt(1.0 - alpha) + alpha);
-    float3 Rd = normalize(lerp(s.N, R, dominant));
-#endif
+    if (!_ZS_REFLECTION_MIRROR)
+    {
+        // For rough surfaces the dominant direction is closer to normal
+        float dominant = (1.0 - alpha) * (sqrt(1.0 - alpha) + alpha);
+        Rd = normalize(lerp(s.N, R, dominant));
+    }
 
     float3 indirectSpec = float3(GlossyEnvironmentReflection(
         half3(Rd), inputData.positionWS, half(perceptualRoughness), half(1.0),
         inputData.normalizedScreenSpaceUV, useEnvironmentReflections));
 
-#if defined(_ZS_SPEC_OCCLUSION_URP)
-    float specOcc = ao * horizon;
-#else
-    float specOcc = ZS_SpecularOcclusion(NoVs, ao, alpha) * horizon;
-#endif
-#if defined(_ZS_DIFFUSE_AO_URP)
-    float3 diffuseAO = ao;
-#else
-    float3 diffuseAO = ZS_MultiBounceAO(ao, albedo);
-#endif
+    float specOcc = ZS_LobeOcclusion(NoVs, ao, alpha) * horizon;
 
-#if defined(_ZS_DIFFUSE_HORIZON_OFF)
-    float diffuseHorizon = 1.0;
-#else
+    float3 diffuseAO = ao;
+    if (!_ZS_DIFFUSE_AO_URP)
+        diffuseAO = ZS_MultiBounceAO(ao, albedo);
+
     // Normal map relief that leans away from the geometric surface sees less of the sky above it:
     // irradiance of a uniform sky clipped by the geometric plane is (1 + cos(theta)) / 2,
     // theta = angle between N and Ng. Flat areas (N == Ng) are untouched
-    float diffuseHorizon = saturate(0.5 + 0.5 * dot(s.N, Ng));
-#endif
+    float diffuseHorizon = 1.0;
+    if (!_ZS_DIFFUSE_HORIZON_OFF)
+        diffuseHorizon = saturate(0.5 + 0.5 * dot(s.N, Ng));
 
     float3 giDiffuse = float3(inputData.bakedGI) * s.diffuse * diffuseAO * diffuseHorizon;
     float3 giSpec    = indirectSpec * envSpecColor * specOcc;
@@ -115,12 +108,12 @@ URP_LIGHT_ACCUM3 ZS_EvaluateIndirectLighting(
 
 #if defined(ZS_CLEARCOAT_ON)
     float3 coatR = reflect(-s.V, s.coatN);
-    #if defined(_ZS_HORIZON_OFF)
     float coatHorizon = 1.0;
-    #else
-    float coatHorizon = saturate(1.0 + ZS_HORIZON_FADE * dot(coatR, Ng));
-    coatHorizon *= coatHorizon;
-    #endif
+    if (!_ZS_HORIZON_OFF)
+    {
+        coatHorizon = saturate(1.0 + ZS_HORIZON_FADE * dot(coatR, Ng));
+        coatHorizon *= coatHorizon;
+    }
     float3 coatEnv = float3(GlossyEnvironmentReflection(
         half3(coatR), inputData.positionWS, half(coatRoughness), half(1.0),
         inputData.normalizedScreenSpaceUV, useEnvironmentReflections));

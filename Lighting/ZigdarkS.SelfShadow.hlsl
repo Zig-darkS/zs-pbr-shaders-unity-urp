@@ -166,7 +166,7 @@ float ZS_NormalShadowForDir(float3 Ldir)
 // =============================================================================
 //  Lighting hooks (ForwardLit only)
 // =============================================================================
-#if defined(ZS_HOOK_MAIN_LIGHT_SHADOW) && (defined(ZS_POM_SHADOW_ON) || defined(ZS_NORMAL_SHADOW_ON) || defined(_CONTACT_SHADOWS_ON))
+#if defined(ZS_HOOK_MAIN_LIGHT_SHADOW) && (defined(ZS_POM_SHADOW_ON) || defined(ZS_NORMAL_SHADOW_ON) || !defined(_RECEIVE_SHADOWS_OFF))
     static float g_ZSSelfShadow = 1.0;
 
     #define _MainLightColor (float4(_MainLightColor.rgb * g_ZSSelfShadow, _MainLightColor.a))

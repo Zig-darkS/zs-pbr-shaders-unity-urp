@@ -111,7 +111,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         "SSAO, SSR, soft particles, geometry intersections and depth texture will account for relief.\n" +
         "Downside: early-Z is disabled for this material.");
 
-    // A two-variant lighting setting; the keyword is enabled for the second variant
+    // A two-state lighting setting; the keyword is enabled for the second state
     sealed class LightingOption
     {
         public readonly string Property;

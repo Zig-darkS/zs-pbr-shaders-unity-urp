@@ -5,6 +5,7 @@
 //  ZigdarkS BRDF: pipeline-independent physically based reflection math.
 //  Depends only on Common/ZigdarkS.Common.hlsl (no URP Lighting structs,
 //  no texture sampling, no material cbuffer globals).
+//  The host shader must declare the _ZS_* options used here with dynamic_branch.
 // =============================================================================
 
 #include "../Common/ZigdarkS.Common.hlsl"
@@ -83,12 +84,11 @@ float2 ZS_EnvBRDFApprox(float perceptualRoughness, float NoV)
 // Multi-scatter energy compensation
 float3 ZS_EnergyCompensation(float3 f0, float2 dfg)
 {
-#if defined(_ZS_ENERGY_COMP_OFF)
-    return 1.0;
-#else
+    if (_ZS_ENERGY_COMP_OFF)
+        return 1.0;
+
     float Ess = max(dfg.x + dfg.y, 1e-3);
     return 1.0 + f0 * (rcp(Ess) - 1.0);
-#endif
 }
 
 // ——— Roughness filtering & AO / Occlusion ————————————————————————————————————
@@ -123,11 +123,10 @@ float ZS_SpecularOcclusion(float NoV, float ao, float alpha)
 // AO -> occlusion of a specular-like lobe (follows the Specular Occlusion option)
 float ZS_LobeOcclusion(float NoV, float ao, float alpha)
 {
-#if defined(_ZS_SPEC_OCCLUSION_URP)
-    return ao;
-#else
+    if (_ZS_SPEC_OCCLUSION_URP)
+        return ao;
+
     return ZS_SpecularOcclusion(NoV, ao, alpha);
-#endif
 }
 
 // ——— Clear Coat BRDF —————————————————————————————————————————————————————————

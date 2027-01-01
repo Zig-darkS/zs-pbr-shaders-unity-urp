@@ -33,9 +33,7 @@ struct ZSShading
     float3 V;
     float  NoV;           // abs(dot) + eps
     bool   useSpec;
-#if !defined(_ZS_TERMINATOR_OFF)
     float3 Ng;            // geometric normal, see _ZS_TERMINATOR_OFF
-#endif
 #if defined(ZS_CLEARCOAT_ON)
     float3 coatN;         // see ZS_CoatNormal
     float  coatA2;
@@ -89,11 +87,8 @@ void ZS_BuildShading(
     perceptualRoughness = lerp(perceptualRoughness, max(perceptualRoughness, coatRoughness), g_ZSCoatMask);
 
     float coatAlpha = coatRoughness * coatRoughness;
-    #if defined(_ZS_SPECULAR_AA_OFF)
-    float coatA2    = max(coatAlpha * coatAlpha, 1e-6);
-    #else
-    float coatA2    = max(ZS_FilterRoughness2(g_ZSTriNg, coatAlpha * coatAlpha), 1e-6);
-    #endif
+    float coatFilteredA2 = ZS_FilterRoughness2(g_ZSTriNg, coatAlpha * coatAlpha);
+    float coatA2    = max(_ZS_SPECULAR_AA_OFF ? coatAlpha * coatAlpha : coatFilteredA2, 1e-6);
     #if defined(ZS_TOKSVIG_ON)
     // The part of the base normal map the coat follows brings its variance with it
     float coatVariance = g_ZSNormalVariance * _ZSClearCoatNormalInfluence * _ZSClearCoatNormalInfluence;
@@ -104,11 +99,8 @@ void ZS_BuildShading(
 #endif
 
     float alpha0 = perceptualRoughness * perceptualRoughness;
-#if defined(_ZS_SPECULAR_AA_OFF)
-    float a2     = max(alpha0 * alpha0, 1e-6);
-#else
-    float a2     = max(ZS_FilterRoughness2(g_ZSTriNg, alpha0 * alpha0), 1e-6);   // specular AA (geometric)
-#endif
+    float filteredA2 = ZS_FilterRoughness2(g_ZSTriNg, alpha0 * alpha0);   // specular AA (geometric)
+    float a2     = max(_ZS_SPECULAR_AA_OFF ? alpha0 * alpha0 : filteredA2, 1e-6);
 #if defined(ZS_TOKSVIG_ON)
     // + sub-pixel normal map variance (variances add, same 2*sigma^2 convention as above)
     a2 = min(a2 + min(2.0 * g_ZSNormalVariance * _ZSToksvigStrength, ZS_TOKSVIG_MAX), 1.0);
@@ -119,13 +111,17 @@ void ZS_BuildShading(
     // Multi-scatter energy compensation
     float2 dfg        = ZS_EnvBRDFApprox(perceptualRoughness, NoVs);
     float3 energyComp = ZS_EnergyCompensation(f0, dfg);
-#if defined(_ZS_ENV_BRDF_URP)
-    float  fresnel4     = (1.0 - NoVs) * (1.0 - NoVs);
-    fresnel4           *= fresnel4;
-    float3 envSpecColor = lerp(f0, grazingTerm.xxx, fresnel4) / (a2 + 1.0) * energyComp;
-#else
-    float3 envSpecColor = (f0 * dfg.x + f90 * dfg.y) * energyComp;
-#endif
+    float3 envSpecColor;
+    if (_ZS_ENV_BRDF_URP)
+    {
+        float fresnel4 = (1.0 - NoVs) * (1.0 - NoVs);
+        fresnel4      *= fresnel4;
+        envSpecColor   = lerp(f0, grazingTerm.xxx, fresnel4) / (a2 + 1.0) * energyComp;
+    }
+    else
+    {
+        envSpecColor   = (f0 * dfg.x + f90 * dfg.y) * energyComp;
+    }
 
     s.diffuse       = diffuseColor;
     s.f0            = f0;
@@ -137,9 +133,7 @@ void ZS_BuildShading(
     s.V             = V;
     s.NoV           = NoV;
     s.useSpec       = useSpec;
-#if !defined(_ZS_TERMINATOR_OFF)
     s.Ng            = Ng;
-#endif
 #if defined(ZS_CLEARCOAT_ON)
     s.coatN         = coatN;
     s.coatA2        = coatA2;
@@ -166,11 +160,11 @@ float3 ZS_EvaluateDirectSurface(ZSShading s, float3 L, float3 lightColor, float 
     // Geometric terminator: a light behind the real surface cannot light normal map relief.
     // Smooth fade instead of a hard cut, so there is no visible line where the light ends.
     // Scales both the base and the coat (they share `incoming`)
-#if !defined(_ZS_TERMINATOR_OFF)
-    float terminator = smoothstep(ZS_TERMINATOR_START, ZS_TERMINATOR_END, dot(s.Ng, L));
+    float terminator = 1.0;
+    if (!_ZS_TERMINATOR_OFF)
+        terminator = smoothstep(ZS_TERMINATOR_START, ZS_TERMINATOR_END, dot(s.Ng, L));
     if (terminator <= 0.0)
         return 0.0;
-#endif
 
     float  NoL = saturate(dot(s.N, L));
 #if defined(ZS_CLEARCOAT_ON)
@@ -183,36 +177,34 @@ float3 ZS_EvaluateDirectSurface(ZSShading s, float3 L, float3 lightColor, float 
         return 0.0;
 #endif
 
-    float3 incoming = lightColor * atten;
-#if !defined(_ZS_TERMINATOR_OFF)
-    incoming *= terminator;
-#endif
+    float3 incoming = lightColor * atten * terminator;
     float3 radiance = incoming * NoL;
 
     float3 H   = SafeNormalize(L + s.V);
     float  LoH = saturate(dot(L, H));
 
-#if defined(_ZS_DIFFUSE_LAMBERT)
     float3 brdf = s.diffuse;
-#else
-    float3 brdf = s.diffuse * ZS_DiffuseBurley(s.NoV, NoL, LoH, s.diffRoughness);
-#endif
+    if (!_ZS_DIFFUSE_LAMBERT)
+        brdf *= ZS_DiffuseBurley(s.NoV, NoL, LoH, s.diffRoughness);
 
     [branch]
     if (s.useSpec)
     {
         float  NoH = saturate(dot(s.N, H));
 
-#if defined(_ZS_SPECULAR_URP)
-        float term = ZS_DirectSpecularURPTerm(NoH, LoH, s.a2);
-        brdf += min(term, ZS_MAX_SPEC_TERM) * s.f0 * s.energyComp;
-#else
-        float D   = ZS_GGXDistribution(NoH, s.a2);
-        float Vis = ZS_SmithHeightCorrelatedVis(s.NoV, NoL, s.a2);
-        float3 F  = ZS_FresnelSchlick(s.f0, s.f90, LoH);
+        if (_ZS_SPECULAR_URP)
+        {
+            float term = ZS_DirectSpecularURPTerm(NoH, LoH, s.a2);
+            brdf += min(term, ZS_MAX_SPEC_TERM) * s.f0 * s.energyComp;
+        }
+        else
+        {
+            float D   = ZS_GGXDistribution(NoH, s.a2);
+            float Vis = ZS_SmithHeightCorrelatedVis(s.NoV, NoL, s.a2);
+            float3 F  = ZS_FresnelSchlick(s.f0, s.f90, LoH);
 
-        brdf += min(D * Vis, ZS_MAX_SPEC_TERM) * F * s.energyComp;
-#endif
+            brdf += min(D * Vis, ZS_MAX_SPEC_TERM) * F * s.energyComp;
+        }
 
 #if defined(ZS_SHEEN_ON)
         float sheenDV = ZS_SheenDV(NoH, s.NoV, NoL, s.sheenRoughness);

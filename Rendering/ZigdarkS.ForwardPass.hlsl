@@ -7,9 +7,7 @@
 //  and URP LitForwardPass.hlsl (with LitPassFragment renamed to LitPassFragment_URP).
 // =============================================================================
 
-#if defined(_CONTACT_SHADOWS_ON)
-TEXTURE2D_X(_ContactShadowTexture);
-#endif
+TEXTURE2D_X(_ContactShadowTexture);   // sampled only when _CONTACT_SHADOWS_ON
 
 void LitPassFragmentPOM(
     Varyings input
@@ -70,8 +68,9 @@ void LitPassFragmentPOM(
 #if defined(ZS_NORMAL_SHADOW_ON)
     selfShadow *= ZS_NormalShadowForDir(normalize(_MainLightPosition.xyz));
 #endif
-#if defined(_CONTACT_SHADOWS_ON) && !defined(_RECEIVE_SHADOWS_OFF)
-    selfShadow *= SAMPLE_TEXTURE2D_X_LOD(_ContactShadowTexture, sampler_LinearClamp, screenUV, 0).r;
+#if !defined(_RECEIVE_SHADOWS_OFF)
+    if (_CONTACT_SHADOWS_ON)
+        selfShadow *= SAMPLE_TEXTURE2D_X_LOD(_ContactShadowTexture, sampler_LinearClamp, screenUV, 0).r;
 #endif
 
 #if defined(ZS_SELF_SHADOW_HOOKED)
