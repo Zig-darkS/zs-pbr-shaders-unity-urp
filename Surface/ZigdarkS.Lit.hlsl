@@ -46,6 +46,16 @@ struct ZSShading
 #endif
 };
 
+// Geometric specular AA. The Normal Map mode includes it
+bool ZS_GeometricSpecularAA()
+{
+#if defined(_ZS_NORMAL_TOKSVIG)
+    return true;
+#else
+    return _ZS_SPECULAR_AA;
+#endif
+}
+
 void ZS_BuildShading(
     float3 diffuseColor,
     float3 baseF0,
@@ -88,7 +98,7 @@ void ZS_BuildShading(
 
     float coatAlpha = coatRoughness * coatRoughness;
     float coatFilteredA2 = ZS_FilterRoughness2(g_ZSTriNg, coatAlpha * coatAlpha);
-    float coatA2    = max(_ZS_SPECULAR_AA_OFF ? coatAlpha * coatAlpha : coatFilteredA2, 1e-6);
+    float coatA2    = max(ZS_GeometricSpecularAA() ? coatFilteredA2 : coatAlpha * coatAlpha, 1e-6);
     #if defined(ZS_TOKSVIG_ON)
     // The part of the base normal map the coat follows brings its variance with it
     float coatVariance = g_ZSNormalVariance * _ZSClearCoatNormalInfluence * _ZSClearCoatNormalInfluence;
@@ -100,7 +110,7 @@ void ZS_BuildShading(
 
     float alpha0 = perceptualRoughness * perceptualRoughness;
     float filteredA2 = ZS_FilterRoughness2(g_ZSTriNg, alpha0 * alpha0);   // specular AA (geometric)
-    float a2     = max(_ZS_SPECULAR_AA_OFF ? alpha0 * alpha0 : filteredA2, 1e-6);
+    float a2     = max(ZS_GeometricSpecularAA() ? filteredA2 : alpha0 * alpha0, 1e-6);
 #if defined(ZS_TOKSVIG_ON)
     // + sub-pixel normal map variance (variances add, same 2*sigma^2 convention as above)
     a2 = min(a2 + min(2.0 * g_ZSNormalVariance * _ZSToksvigStrength, ZS_TOKSVIG_MAX), 1.0);

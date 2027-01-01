@@ -164,9 +164,8 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
             "Fade (Default)", "None"),
     };
 
-    // Default first; the values follow the shader enum (2, 1, 0)
-    static readonly string[] SpecularAANames = { "Geometric + Normal Map (Default)", "Geometric", "None" };
-    static readonly int[] SpecularAAValues = { 2, 1, 0 };
+    // The indices follow the shader enum (0, 1, 2)
+    static readonly string[] SpecularAANames = { "None (Default)", "Geometric", "Geometric + Normal Map" };
 
     static readonly GUIContent SpecularAALabel = new GUIContent(
         "Specular AA",
@@ -290,16 +289,10 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
 
     void DrawMaskModePopup(MaterialProperty p) => DrawPopup(p, MaskModeLabel, MaskModeNames);
 
-    // values: display order -> stored value (when it differs from the index)
-    void DrawPopup(MaterialProperty p, GUIContent label, string[] names, int[] values = null)
+    void DrawPopup(MaterialProperty p, GUIContent label, string[] names)
     {
         if (p == null) return;
         int index = Mathf.RoundToInt(p.floatValue);
-        if (values != null)
-        {
-            index = Array.IndexOf(values, index);
-            if (index < 0) index = 0;
-        }
         bool prevMixed = EditorGUI.showMixedValue;
         EditorGUI.showMixedValue = p.hasMixedValue;
         EditorGUI.BeginChangeCheck();
@@ -307,7 +300,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         if (EditorGUI.EndChangeCheck())
         {
             materialEditor.RegisterPropertyChangeUndo(label.text);
-            p.floatValue = values != null ? values[selected] : selected;
+            p.floatValue = selected;
         }
         EditorGUI.showMixedValue = prevMixed;
     }
@@ -405,7 +398,7 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         var specularAA = Prop("_ZSSpecularAA");
         if (specularAA != null)
         {
-            DrawPopup(specularAA, SpecularAALabel, SpecularAANames, SpecularAAValues);
+            DrawPopup(specularAA, SpecularAALabel, SpecularAANames);
             if (Mathf.RoundToInt(specularAA.floatValue) == 2)
             {
                 EditorGUI.indentLevel++;
@@ -735,8 +728,9 @@ public class ZigdarkSLitShaderGUI : BaseShaderGUI
         bool locked = IsOn(m, "_ZSLockLighting");
         foreach (var option in LightingOptions)
             SetKw(m, option.Keyword, !locked && IsOn(m, option.Property));
-        int specularAA = m.HasProperty("_ZSSpecularAA") ? Mathf.RoundToInt(m.GetFloat("_ZSSpecularAA")) : 2;
-        SetKw(m, "_ZS_SPECULAR_AA_OFF", specularAA == 0);
+        int specularAA = m.HasProperty("_ZSSpecularAA") ? Mathf.RoundToInt(m.GetFloat("_ZSSpecularAA")) : 0;
+        SetKw(m, "_ZS_SPECULAR_AA", specularAA != 0);
+        SetKw(m, "_ZS_SPECULAR_AA_OFF", false);   // replaced by _ZS_SPECULAR_AA
         SetKw(m, "_ZS_NORMAL_TOKSVIG", specularAA == 2);
         SetKw(m, "_ZS_ENHANCED_LIGHTING", false);
 

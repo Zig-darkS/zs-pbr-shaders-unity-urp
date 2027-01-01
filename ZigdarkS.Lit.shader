@@ -73,7 +73,7 @@ Shader "ZigdarkS/Lit"
         // Fade: direct light is faded by the geometric normal, so normal map relief is not lit on the far side
         [Enum(Fade, 0, None, 1)] _ZSTerminatorModel("ZS Geometric Terminator", Float) = 0
         // 2 adds specular AA from normal map variance (Toksvig / vMF)
-        [Enum(Off, 0, Geometric, 1, GeometricAndNormalMap, 2)] _ZSSpecularAA("ZS Specular AA", Float) = 2
+        [Enum(Off, 0, Geometric, 1, GeometricAndNormalMap, 2)] _ZSSpecularAA("ZS Specular AA", Float) = 0
         // Replaced by the options above, kept only to upgrade old materials
         [HideInInspector] _ZSEnhancedLighting("ZS Enhanced Lighting (legacy)", Float) = 1
         [HideInInspector] _ZSNormalToksvig("ZS Normal Map Specular AA (legacy)", Float) = 1
@@ -247,7 +247,7 @@ Shader "ZigdarkS/Lit"
             #pragma dynamic_branch_local_fragment _ _ZS_DIFFUSE_AO_URP
             #pragma dynamic_branch_local_fragment _ _ZS_REFLECTION_MIRROR
             #pragma dynamic_branch_local_fragment _ _ZS_TERMINATOR_OFF
-            #pragma dynamic_branch_local_fragment _ _ZS_SPECULAR_AA_OFF
+            #pragma dynamic_branch_local_fragment _ _ZS_SPECULAR_AA
             #pragma shader_feature_local_fragment _ZS_NORMAL_TOKSVIG
             // ZigdarkS layers
             #pragma shader_feature_local_fragment _ZS_CLEARCOAT
